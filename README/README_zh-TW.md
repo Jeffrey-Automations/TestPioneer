@@ -1,7 +1,7 @@
 # TestPioneer
 
 [![Documentation Status](https://readthedocs.org/projects/testpioneer/badge/?version=latest)](https://testpioneer.readthedocs.io/en/latest/?badge=latest)
-[![CI](https://github.com/Integration-Automation/TestPioneer/actions/workflows/ci.yml/badge.svg)](https://github.com/Integration-Automation/TestPioneer/actions/workflows/ci.yml)
+[![CI](https://github.com/Jeffrey-Automations/TestPioneer/actions/workflows/ci.yml/badge.svg)](https://github.com/Jeffrey-Automations/TestPioneer/actions/workflows/ci.yml)
 [![PyPI](https://img.shields.io/pypi/v/test_pioneer)](https://pypi.org/project/test_pioneer/)
 [![Python](https://img.shields.io/pypi/pyversions/test_pioneer)](https://pypi.org/project/test_pioneer/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](../LICENSE)
@@ -234,10 +234,10 @@ jobs:
 
 ### 8. 在編輯器中開啟流程
 
-[PyBreeze](https://github.com/Integration-Automation/PyBreeze) 是這個工具家族的視覺化編輯器。任何具備 YAML language server 的編輯器，只要流程的第一行是下面這一行，就能依 Schema 補全鍵名與 Runner 名稱：
+[PyBreeze](https://github.com/Jeffrey-Automations/PyBreeze) 是這個工具家族的視覺化編輯器。任何具備 YAML language server 的編輯器，只要流程的第一行是下面這一行，就能依 Schema 補全鍵名與 Runner 名稱：
 
 ```yaml
-# yaml-language-server: $schema=https://raw.githubusercontent.com/Integration-Automation/TestPioneer/main/schema/testpioneer.schema.json
+# yaml-language-server: $schema=https://raw.githubusercontent.com/Jeffrey-Automations/TestPioneer/main/schema/testpioneer.schema.json
 ```
 
 編輯器也能檢查尚未存檔的內容：`python -m test_pioneer validate --format json -` 會從標準輸入讀取流程，並輸出附有行號與欄號的問題。
@@ -279,15 +279,15 @@ create_template_dir()
 
 | Runner | 套件 | 說明 |
 |--------|------|------|
-| `gui-runner` | [AutoControlGUI](https://github.com/Integration-Automation/AutoControlGUI) | 桌面 GUI 自動化 |
-| `web-runner` | [WebRunner](https://github.com/Integration-Automation/WebRunner) | 網頁瀏覽器自動化 |
-| `api-runner` | [APITestka](https://github.com/Integration-Automation/APITestka) | REST API 測試 |
-| `load-runner` | [LoadDensity](https://github.com/Integration-Automation/LoadDensity) | 負載與壓力測試 |
-| `file-runner` | [FileAutomation](https://github.com/Integration-Automation/FileAutomation) | 檔案、壓縮檔與雲端儲存操作（`FA_*`） |
+| `gui-runner` | [AutoControlGUI](https://github.com/Jeffrey-Automations/AutoControlGUI) | 桌面 GUI 自動化 |
+| `web-runner` | [WebRunner](https://github.com/Jeffrey-Automations/WebRunner) | 網頁瀏覽器自動化 |
+| `api-runner` | [APITestka](https://github.com/Jeffrey-Automations/APITestka) | REST API 測試 |
+| `load-runner` | [LoadDensity](https://github.com/Jeffrey-Automations/LoadDensity) | 負載與壓力測試 |
+| `file-runner` | [FileAutomation](https://github.com/Jeffrey-Automations/FileAutomation) | 檔案、壓縮檔與雲端儲存操作（`FA_*`） |
 
 ## 自動化 IDE
 
-如需視覺化編輯體驗，請參閱 [PyBreeze](https://github.com/Integration-Automation/PyBreeze)。
+如需視覺化編輯體驗，請參閱 [PyBreeze](https://github.com/Jeffrey-Automations/PyBreeze)。
 
 ## 安全性
 

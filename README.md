@@ -1,7 +1,7 @@
 # TestPioneer
 
 [![Documentation Status](https://readthedocs.org/projects/testpioneer/badge/?version=latest)](https://testpioneer.readthedocs.io/en/latest/?badge=latest)
-[![CI](https://github.com/Integration-Automation/TestPioneer/actions/workflows/ci.yml/badge.svg)](https://github.com/Integration-Automation/TestPioneer/actions/workflows/ci.yml)
+[![CI](https://github.com/Jeffrey-Automations/TestPioneer/actions/workflows/ci.yml/badge.svg)](https://github.com/Jeffrey-Automations/TestPioneer/actions/workflows/ci.yml)
 [![PyPI](https://img.shields.io/pypi/v/test_pioneer)](https://pypi.org/project/test_pioneer/)
 [![Python](https://img.shields.io/pypi/pyversions/test_pioneer)](https://pypi.org/project/test_pioneer/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
@@ -234,10 +234,10 @@ jobs:
 
 ### 8. Open the Workflow in an Editor
 
-[PyBreeze](https://github.com/Integration-Automation/PyBreeze) is the visual editor of this tool family. Any editor with a YAML language server completes keys and runner names from the schema when the workflow starts with this line:
+[PyBreeze](https://github.com/Jeffrey-Automations/PyBreeze) is the visual editor of this tool family. Any editor with a YAML language server completes keys and runner names from the schema when the workflow starts with this line:
 
 ```yaml
-# yaml-language-server: $schema=https://raw.githubusercontent.com/Integration-Automation/TestPioneer/main/schema/testpioneer.schema.json
+# yaml-language-server: $schema=https://raw.githubusercontent.com/Jeffrey-Automations/TestPioneer/main/schema/testpioneer.schema.json
 ```
 
 An editor can also check text that is not saved yet: `python -m test_pioneer validate --format json -` reads the workflow from standard input and prints its problems with line and column.
@@ -279,15 +279,15 @@ Full documentation is available at **[testpioneer.readthedocs.io](https://testpi
 
 | Runner | Package | Description |
 |--------|---------|-------------|
-| `gui-runner` | [AutoControlGUI](https://github.com/Integration-Automation/AutoControlGUI) | Desktop GUI automation |
-| `web-runner` | [WebRunner](https://github.com/Integration-Automation/WebRunner) | Web browser automation |
-| `api-runner` | [APITestka](https://github.com/Integration-Automation/APITestka) | REST API testing |
-| `load-runner` | [LoadDensity](https://github.com/Integration-Automation/LoadDensity) | Load & stress testing |
-| `file-runner` | [FileAutomation](https://github.com/Integration-Automation/FileAutomation) | File, archive and cloud-storage actions (`FA_*`) |
+| `gui-runner` | [AutoControlGUI](https://github.com/Jeffrey-Automations/AutoControlGUI) | Desktop GUI automation |
+| `web-runner` | [WebRunner](https://github.com/Jeffrey-Automations/WebRunner) | Web browser automation |
+| `api-runner` | [APITestka](https://github.com/Jeffrey-Automations/APITestka) | REST API testing |
+| `load-runner` | [LoadDensity](https://github.com/Jeffrey-Automations/LoadDensity) | Load & stress testing |
+| `file-runner` | [FileAutomation](https://github.com/Jeffrey-Automations/FileAutomation) | File, archive and cloud-storage actions (`FA_*`) |
 
 ## Automation IDE
 
-For a visual editing experience, see [PyBreeze](https://github.com/Integration-Automation/PyBreeze).
+For a visual editing experience, see [PyBreeze](https://github.com/Jeffrey-Automations/PyBreeze).
 
 ## Security
 
