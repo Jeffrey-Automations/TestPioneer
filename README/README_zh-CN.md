@@ -22,6 +22,12 @@
 - **进程管理** - 启动/终止外部程序，支持 stdout/stderr 重定向
 - **跨平台** - 支持 Windows、macOS 及 Linux（Python 3.11+）
 
+## 系统要求
+
+- Python 3.11 及以上（CI 测试 3.11 到 3.14）
+- 安装 TestPioneer 时会一并安装各 Runner 包：`je_web_runner`、`je_api_testka`、`je_load_density` 和 `automation-file`，以及 `psutil` 和 `pyyaml`
+- `gui-runner` 和屏幕录制需要 `gui` extra，会加装 `je_auto_control`
+
 ## 安装
 
 ```bash
@@ -261,6 +267,90 @@ create_template_dir()
 | 报告 `gui-runner` 未安装 | 安装额外依赖：`pip install test_pioneer[gui]`。 |
 | `start_site` 失败，或 API 测试连不上 | `python` 不在 `PATH` 中（在 `open_program` 改用 `python3` 或完整路径），或 8765 端口已被占用。 |
 
+## 流程参考
+
+### 顶层键
+
+| 键 | 含义 |
+|-----|---------|
+| `jobs.steps` | The list of steps, run in order |
+| `pioneer_log` | Log file of the steps |
+| `recording_path` | Screen recording of the run, path without extension (needs `test_pioneer[gui]`) |
+| `artifacts_path` | Directory that receives `<run-id>/` (default `artifacts`) |
+| `keep_artifacts` | `on_failure` (default), `always` or `never` |
+| `report_path` | Directory of the consolidated report (default `report`) |
+| `report_formats` | Any of `json`, `html`, `junit` (default `json`, `html`); an empty list writes no report |
+
+### 步骤类型
+
+每个步骤都有 `name` 和一个动作键。
+
+| 动作键 | 其他键 | 作用 |
+|------------|------------|--------------|
+| `run` | `with` (required), `artifacts` | Runs one JSON action file with one runner |
+| `run_folder` | `with` (required), `artifacts` | Runs every `*.json` file of a folder, in name order |
+| `parallel_run` | `runners`, `scripts`, `executor_path`, `artifacts` | Starts one process per script, one runner per script, and waits for all of them |
+| `open_url` | `url_open_method` (`open`, `open_new`, `open_new_tab`) | Opens a URL in the default browser |
+| `download_file` | `file_path` (required) | Downloads a file |
+| `wait` | | Waits the given number of seconds |
+| `open_program` | `redirect_stdout`, `redirect_stderr` | Starts a program or command line |
+| `close_program` | | Closes the program started by the named `open_program` step |
+| `unzip_zipfile` | `zip_file_path` (required), `password`, `extract_path` | Extracts a zip archive |
+
+`with` 和 `runners` 填入 [可用 Runner](#可用-runner) 列出的 Runner 名称。完整规则见 JSON Schema（`python -m test_pioneer schema`）和[步骤类型](https://testpioneer.readthedocs.io/en/latest/step-types.html)文档。
+
+## 命令行
+
+| 命令 | 退出码 |
+|---------|-------------|
+| `python -m test_pioneer run FILE [--run_id ID] [--artifacts_path DIR] [--keep_artifacts on_failure\|always\|never] [--report_path DIR] [--report_formats json,html,junit\|none]` | 0 when the run passed, 1 when it did not |
+| `python -m test_pioneer validate FILE... [--format text\|json] [--strict] [--base_dir DIR] [--no_file_check]` | 1 on an error (or a warning with `--strict`); `-` reads one workflow from standard input |
+| `python -m test_pioneer schema` | Prints the workflow JSON Schema |
+| `python -m test_pioneer -e FILE` | Executes the workflow and always exits 0 (the earlier behaviour) |
+
+## Python API
+
+```python
+from test_pioneer import RunOptions, execute_yaml, lint_yaml, validate_yaml, get_yaml_schema
+
+problems = lint_yaml("tests/test.yaml")          # schema and lint rules, nothing is executed
+if problems.ok:
+    result = execute_yaml("tests/test.yaml", options=RunOptions(keep_artifacts="always"))
+    print(result.status.value, result.summary())
+```
+
+`execute_yaml` 和验证函数也能以 `yaml_type="String"` 接受 YAML 文本。`create_template_dir()` 会在当前目录的 `.TestPioneer/` 下创建示例项目。
+
+## Docker
+
+`Dockerfile_NonGUI`（API、负载和网页测试）与 `Dockerfile_GUI`（加上 Xvfb、Chrome 和 `je_auto_control`）会构建基于 Python 3.11 的 Ubuntu 24.04 镜像，并以非 root 用户 `pioneer` 运行。两者都有 `selftest` 阶段，会运行 `docker_non_gui_test/` 或 `docker_gui_test/` 自带的示例：
+
+```bash
+docker build -f Dockerfile_NonGUI -t testpioneer-nongui .
+docker build -f Dockerfile_NonGUI --target selftest -t testpioneer-nongui-selftest .
+docker run --rm testpioneer-nongui-selftest
+```
+
+在镜像中运行自己的流程，请见 [Docker](https://testpioneer.readthedocs.io/en/latest/docker.html)。
+
+## 项目结构
+
+```text
+test_pioneer/
+├── cli.py              # python -m test_pioneer: run, validate, schema, -e
+├── executor/           # step handlers and the workflow executor (execute_yaml)
+├── runner/             # runner registry and adapters (gui/web/api/load/file-runner)
+├── schema/             # workflow vocabulary and JSON Schema
+├── validation/         # YAML loader and lint rules
+├── artifacts/          # run IDs, artifact collection and keep policy
+├── report/             # consolidated JSON, HTML and JUnit reports
+├── process/            # programs started by open_program
+└── project/            # create_template_dir starter project
+schema/testpioneer.schema.json   # published workflow schema
+docs/                   # Sphinx documentation (Read the Docs)
+test/                   # tests
+```
+
 ## 文档
 
 完整文档请参阅 **[testpioneer.readthedocs.io](https://testpioneer.readthedocs.io/)**。
@@ -284,10 +374,6 @@ create_template_dir()
 | `api-runner` | [APITestka](https://github.com/Jeffrey-Automations/APITestka) | REST API 测试 |
 | `load-runner` | [LoadDensity](https://github.com/Jeffrey-Automations/LoadDensity) | 负载与压力测试 |
 | `file-runner` | [FileAutomation](https://github.com/Jeffrey-Automations/FileAutomation) | 文件、压缩包与云存储操作（`FA_*`） |
-
-## 自动化 IDE
-
-如需可视化编辑体验，请参阅 [PyBreeze](https://github.com/Jeffrey-Automations/PyBreeze)。
 
 ## 安全
 

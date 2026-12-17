@@ -18,9 +18,15 @@ A YAML-driven automation test framework for CI/CD pipelines, supporting GUI, Web
 - **Parallel execution** - Run multiple test scripts concurrently with different runners
 - **Run artifacts** - Every run has an ID; the output, exit code and files of each runner that fails are kept
 - **One report** - The results of every runner are merged into a single JSON and HTML report, with optional JUnit XML
-- **Video recording** - Built-in test session recording for debugging
+- **Video recording** - Optional screen recording of a run (`recording_path`, needs the `gui` extra)
 - **Process management** - Launch/terminate external programs with stdout/stderr redirection
 - **Cross-platform** - Windows, macOS, and Linux (Python 3.11+)
+
+## Requirements
+
+- Python 3.11 or newer (3.11 to 3.14 are tested in CI)
+- The runner packages are installed with TestPioneer: `je_web_runner`, `je_api_testka`, `je_load_density` and `automation-file`, together with `psutil` and `pyyaml`
+- `gui-runner` and screen recording need the `gui` extra, which adds `je_auto_control`
 
 ## Installation
 
@@ -261,6 +267,90 @@ create_template_dir()
 | `gui-runner` is reported as not installed | Install the extra: `pip install test_pioneer[gui]`. |
 | `start_site` fails, or the API tests cannot connect | `python` is not on the `PATH` (use `python3` or a full path in `open_program`), or port 8765 is taken. |
 
+## Workflow Reference
+
+### Top-level keys
+
+| Key | Meaning |
+|-----|---------|
+| `jobs.steps` | The list of steps, run in order |
+| `pioneer_log` | Log file of the steps |
+| `recording_path` | Screen recording of the run, path without extension (needs `test_pioneer[gui]`) |
+| `artifacts_path` | Directory that receives `<run-id>/` (default `artifacts`) |
+| `keep_artifacts` | `on_failure` (default), `always` or `never` |
+| `report_path` | Directory of the consolidated report (default `report`) |
+| `report_formats` | Any of `json`, `html`, `junit` (default `json`, `html`); an empty list writes no report |
+
+### Step types
+
+Every step has a `name` and one action key.
+
+| Action key | Other keys | What it does |
+|------------|------------|--------------|
+| `run` | `with` (required), `artifacts` | Runs one JSON action file with one runner |
+| `run_folder` | `with` (required), `artifacts` | Runs every `*.json` file of a folder, in name order |
+| `parallel_run` | `runners`, `scripts`, `executor_path`, `artifacts` | Starts one process per script, one runner per script, and waits for all of them |
+| `open_url` | `url_open_method` (`open`, `open_new`, `open_new_tab`) | Opens a URL in the default browser |
+| `download_file` | `file_path` (required) | Downloads a file |
+| `wait` | | Waits the given number of seconds |
+| `open_program` | `redirect_stdout`, `redirect_stderr` | Starts a program or command line |
+| `close_program` | | Closes the program started by the named `open_program` step |
+| `unzip_zipfile` | `zip_file_path` (required), `password`, `extract_path` | Extracts a zip archive |
+
+`with` and `runners` take the runner names listed under [Available Runners](#available-runners). The full rules are in the JSON Schema (`python -m test_pioneer schema`) and in the [Step Types](https://testpioneer.readthedocs.io/en/latest/step-types.html) documentation.
+
+## Command Line
+
+| Command | Exit status |
+|---------|-------------|
+| `python -m test_pioneer run FILE [--run_id ID] [--artifacts_path DIR] [--keep_artifacts on_failure\|always\|never] [--report_path DIR] [--report_formats json,html,junit\|none]` | 0 when the run passed, 1 when it did not |
+| `python -m test_pioneer validate FILE... [--format text\|json] [--strict] [--base_dir DIR] [--no_file_check]` | 1 on an error (or a warning with `--strict`); `-` reads one workflow from standard input |
+| `python -m test_pioneer schema` | Prints the workflow JSON Schema |
+| `python -m test_pioneer -e FILE` | Executes the workflow and always exits 0 (the earlier behaviour) |
+
+## Python API
+
+```python
+from test_pioneer import RunOptions, execute_yaml, lint_yaml, validate_yaml, get_yaml_schema
+
+problems = lint_yaml("tests/test.yaml")          # schema and lint rules, nothing is executed
+if problems.ok:
+    result = execute_yaml("tests/test.yaml", options=RunOptions(keep_artifacts="always"))
+    print(result.status.value, result.summary())
+```
+
+`execute_yaml` and the validation functions also take YAML text with `yaml_type="String"`. `create_template_dir()` creates a starter project under `.TestPioneer/` in the current directory.
+
+## Docker
+
+`Dockerfile_NonGUI` (API, load and web tests) and `Dockerfile_GUI` (adds Xvfb, Chrome and `je_auto_control`) build an Ubuntu 24.04 image with Python 3.11 that runs as the non-root user `pioneer`. Each has a `selftest` stage that runs the bundled sample in `docker_non_gui_test/` or `docker_gui_test/`:
+
+```bash
+docker build -f Dockerfile_NonGUI -t testpioneer-nongui .
+docker build -f Dockerfile_NonGUI --target selftest -t testpioneer-nongui-selftest .
+docker run --rm testpioneer-nongui-selftest
+```
+
+See [Docker](https://testpioneer.readthedocs.io/en/latest/docker.html) for running your own workflows in the images.
+
+## Project Layout
+
+```text
+test_pioneer/
+├── cli.py              # python -m test_pioneer: run, validate, schema, -e
+├── executor/           # step handlers and the workflow executor (execute_yaml)
+├── runner/             # runner registry and adapters (gui/web/api/load/file-runner)
+├── schema/             # workflow vocabulary and JSON Schema
+├── validation/         # YAML loader and lint rules
+├── artifacts/          # run IDs, artifact collection and keep policy
+├── report/             # consolidated JSON, HTML and JUnit reports
+├── process/            # programs started by open_program
+└── project/            # create_template_dir starter project
+schema/testpioneer.schema.json   # published workflow schema
+docs/                   # Sphinx documentation (Read the Docs)
+test/                   # tests
+```
+
 ## Documentation
 
 Full documentation is available at **[testpioneer.readthedocs.io](https://testpioneer.readthedocs.io/)**.
@@ -284,10 +374,6 @@ Full documentation is available at **[testpioneer.readthedocs.io](https://testpi
 | `api-runner` | [APITestka](https://github.com/Jeffrey-Automations/APITestka) | REST API testing |
 | `load-runner` | [LoadDensity](https://github.com/Jeffrey-Automations/LoadDensity) | Load & stress testing |
 | `file-runner` | [FileAutomation](https://github.com/Jeffrey-Automations/FileAutomation) | File, archive and cloud-storage actions (`FA_*`) |
-
-## Automation IDE
-
-For a visual editing experience, see [PyBreeze](https://github.com/Jeffrey-Automations/PyBreeze).
 
 ## Security
 
