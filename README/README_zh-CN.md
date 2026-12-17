@@ -1,7 +1,7 @@
 # TestPioneer
 
 [![Documentation Status](https://readthedocs.org/projects/testpioneer/badge/?version=latest)](https://testpioneer.readthedocs.io/en/latest/?badge=latest)
-[![CI](https://github.com/Integration-Automation/TestPioneer/actions/workflows/ci.yml/badge.svg)](https://github.com/Integration-Automation/TestPioneer/actions/workflows/ci.yml)
+[![CI](https://github.com/Jeffrey-Automations/TestPioneer/actions/workflows/ci.yml/badge.svg)](https://github.com/Jeffrey-Automations/TestPioneer/actions/workflows/ci.yml)
 [![PyPI](https://img.shields.io/pypi/v/test_pioneer)](https://pypi.org/project/test_pioneer/)
 [![Python](https://img.shields.io/pypi/pyversions/test_pioneer)](https://pypi.org/project/test_pioneer/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](../LICENSE)
@@ -234,10 +234,10 @@ jobs:
 
 ### 8. 在编辑器中打开流程
 
-[PyBreeze](https://github.com/Integration-Automation/PyBreeze) 是这个工具家族的可视化编辑器。任何带有 YAML language server 的编辑器，只要流程的第一行是下面这一行，就能按 Schema 补全键名与 Runner 名称：
+[PyBreeze](https://github.com/Jeffrey-Automations/PyBreeze) 是这个工具家族的可视化编辑器。任何带有 YAML language server 的编辑器，只要流程的第一行是下面这一行，就能按 Schema 补全键名与 Runner 名称：
 
 ```yaml
-# yaml-language-server: $schema=https://raw.githubusercontent.com/Integration-Automation/TestPioneer/main/schema/testpioneer.schema.json
+# yaml-language-server: $schema=https://raw.githubusercontent.com/Jeffrey-Automations/TestPioneer/main/schema/testpioneer.schema.json
 ```
 
 编辑器也能检查尚未保存的内容：`python -m test_pioneer validate --format json -` 会从标准输入读取流程，并输出带有行号与列号的问题。
@@ -279,15 +279,15 @@ create_template_dir()
 
 | Runner | 包 | 说明 |
 |--------|---|------|
-| `gui-runner` | [AutoControlGUI](https://github.com/Integration-Automation/AutoControlGUI) | 桌面 GUI 自动化 |
-| `web-runner` | [WebRunner](https://github.com/Integration-Automation/WebRunner) | 网页浏览器自动化 |
-| `api-runner` | [APITestka](https://github.com/Integration-Automation/APITestka) | REST API 测试 |
-| `load-runner` | [LoadDensity](https://github.com/Integration-Automation/LoadDensity) | 负载与压力测试 |
-| `file-runner` | [FileAutomation](https://github.com/Integration-Automation/FileAutomation) | 文件、压缩包与云存储操作（`FA_*`） |
+| `gui-runner` | [AutoControlGUI](https://github.com/Jeffrey-Automations/AutoControlGUI) | 桌面 GUI 自动化 |
+| `web-runner` | [WebRunner](https://github.com/Jeffrey-Automations/WebRunner) | 网页浏览器自动化 |
+| `api-runner` | [APITestka](https://github.com/Jeffrey-Automations/APITestka) | REST API 测试 |
+| `load-runner` | [LoadDensity](https://github.com/Jeffrey-Automations/LoadDensity) | 负载与压力测试 |
+| `file-runner` | [FileAutomation](https://github.com/Jeffrey-Automations/FileAutomation) | 文件、压缩包与云存储操作（`FA_*`） |
 
 ## 自动化 IDE
 
-如需可视化编辑体验，请参阅 [PyBreeze](https://github.com/Integration-Automation/PyBreeze)。
+如需可视化编辑体验，请参阅 [PyBreeze](https://github.com/Jeffrey-Automations/PyBreeze)。
 
 ## 安全
 
