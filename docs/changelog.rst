@@ -18,6 +18,9 @@ Unreleased
 - ``matrix`` runs a step once for each combination of variables (:doc:`step-types`)
 - ``python -m test_pioneer run`` takes several workflow files, and ``--dry_run`` lists the steps without
   running them (:doc:`getting-started`)
+- ``python -m test_pioneer compare`` shows new failures, flaky tests and slower steps since the runs before
+  (:doc:`reports`)
+- File arguments of the command line can be patterns such as ``tests/*.yaml`` on every system
 - ``python -m test_pioneer init`` creates the starter project
 - ``isolated: true`` runs the runner of a ``run`` or ``run_folder`` step as a sub-process, so its
   exit status counts

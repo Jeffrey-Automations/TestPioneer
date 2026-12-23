@@ -2,8 +2,8 @@
 
 ``-e/--execute_yaml`` executes a workflow and always exits 0 unless it raises, as it always has.
 ``run`` executes one or more and exits with their result. ``validate`` checks workflow files
-without executing them, ``schema`` prints the workflow JSON Schema and ``init`` creates a starter
-project.
+without executing them, ``compare`` shows what changed since the runs before, ``schema`` prints
+the workflow JSON Schema and ``init`` creates a starter project.
 
 No command writes to a path taken from the command line except below the directories the
 workflow or its options name for artifacts and reports.
@@ -11,6 +11,7 @@ workflow or its options name for artifacts and reports.
 from __future__ import annotations
 
 import argparse
+import glob
 import json
 import sys
 from collections.abc import Sequence
@@ -28,8 +29,9 @@ from test_pioneer.models.diagnostic import Diagnostic, Severity, ValidationResul
 from test_pioneer.models.result import RunResult, Status
 from test_pioneer.project.create_template_structure import create_template_dir
 from test_pioneer.report.formats import REPORT_FORMATS
+from test_pioneer.report.history import compare_reports, render_markdown_comparison, render_text
 from test_pioneer.schema import SCHEMA_VERSION, get_yaml_schema
-from test_pioneer.utils.exception.exceptions import ExecutorException, YamlException
+from test_pioneer.utils.exception.exceptions import ExecutorException, WrongInputException, YamlException
 from test_pioneer.validation import LintOptions, lint_yaml
 
 EXIT_OK = 0
@@ -101,7 +103,7 @@ def build_parser() -> argparse.ArgumentParser:
         description="TestPioneer - Automation test framework for CI/CD",
     )
     parser.add_argument("-e", "--execute_yaml", type=str, help="choose yaml file to execute")
-    commands = parser.add_subparsers(dest="command", metavar="{run,validate,schema,init}")
+    commands = parser.add_subparsers(dest="command", metavar="{run,validate,compare,schema,init}")
     _add_run_arguments(commands.add_parser(
         "run", help="execute workflows and exit with their result",
         description="Execute one or more workflows. Exits 0 when every run passed and 1 when one did not. "
@@ -111,11 +113,28 @@ def build_parser() -> argparse.ArgumentParser:
         "validate", help="check workflow files without executing them",
         description="Check workflow files against the schema and the lint rules. Exits 1 on an error.",
     ))
+    compare = commands.add_parser(
+        "compare", help="show what changed since the runs before",
+        description="Compare the newest run of each workflow with the runs before it: new failures, flaky tests "
+                    "and slower steps.",
+    )
+    compare.add_argument("files", nargs="+", metavar="file", help="JSON reports or manifests of the runs, in any order")
+    compare.add_argument("--format", choices=("text", "json", "markdown"), default="text", help="output format")
+    compare.add_argument("--fail_on_new", action="store_true", help="exit 1 when there is a new failure")
     commands.add_parser("schema", help="print the workflow JSON Schema")
     commands.add_parser("init", help=f"create a starter project in {STARTER_DIR}",
                         description=f"Create {STARTER_DIR} in the current directory, with a workflow that runs as it "
                                     "is. Exits 1 when it is there already.")
     return parser
+
+
+def _expanded(paths: Sequence[str]) -> list[str]:
+    """Replace patterns such as ``tests/*.yaml`` by the files they match, as not every shell does it."""
+    files: list[str] = []
+    for path in paths:
+        matches = sorted(glob.glob(path)) if glob.has_magic(path) and not Path(path).exists() else []
+        files += matches or [path]
+    return files
 
 
 def _format_line(source: str, item: Diagnostic) -> str:
@@ -260,6 +279,21 @@ def _init() -> int:
     return EXIT_OK
 
 
+def _compare(args: argparse.Namespace) -> int:
+    try:
+        comparisons = compare_reports(args.files)
+    except WrongInputException as error:
+        print(f"error: {error}", file=sys.stderr)
+        return EXIT_INVALID
+    if args.format == "json":
+        print(json.dumps([comparison.to_dict() for comparison in comparisons], indent=2))
+    else:
+        render = render_text if args.format == "text" else render_markdown_comparison
+        print("\n".join(map(render, comparisons)), end="")
+    new_failures = any(comparison.new_failures for comparison in comparisons)
+    return EXIT_RUN_FAILED if args.fail_on_new and new_failures else EXIT_OK
+
+
 def _schema() -> int:
     sys.stdout.write(json.dumps(get_yaml_schema(), indent=2) + "\n")
     return EXIT_OK
@@ -276,10 +310,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     """Run the command line and return the process exit code."""
     args = build_parser().parse_args(argv)
     _keep_output_printable()
+    if "files" in args:
+        args.files = _expanded(args.files)
     if args.command == "run":
         return _run(args)
     if args.command == "validate":
         return _validate(args)
+    if args.command == "compare":
+        return _compare(args)
     if args.command == "schema":
         return _schema()
     if args.command == "init":

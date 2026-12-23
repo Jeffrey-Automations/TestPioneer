@@ -324,6 +324,7 @@ jobs:
 |---------|-------------|
 | `python -m test_pioneer run FILE... [--dry_run] [--run_id ID] [--artifacts_path DIR] [--keep_artifacts on_failure\|always\|never] [--report_path DIR] [--report_formats json,html,junit,markdown\|none] [--tags TAGS] [--skip_tags TAGS]` | 0 when every run passed, 1 when one did not. `--dry_run` only lists the steps |
 | `python -m test_pioneer validate FILE... [--format text\|json] [--strict] [--base_dir DIR] [--no_file_check]` | 1 on an error (or a warning with `--strict`); `-` reads one workflow from standard input |
+| `python -m test_pioneer compare REPORT... [--format text\|json\|markdown] [--fail_on_new]` | Compares the newest run of each workflow with the runs before it: new failures, flaky tests, slower steps. 1 with `--fail_on_new` when there is a new failure |
 | `python -m test_pioneer schema` | Prints the workflow JSON Schema |
 | `python -m test_pioneer init` | Creates a starter project in `.TestPioneer`; 1 when it is there already |
 | `python -m test_pioneer -e FILE` | Executes the workflow and always exits 0 (the earlier behaviour) |

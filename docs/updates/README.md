@@ -58,6 +58,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261223-12 | 2026-12-23 | Compare a run with the ones before it | #done #report #cli #docs | [2026-12](2026-12.md) |
 | U-20261223-11 | 2026-12-23 | Retry, step outputs, matrix and CLI additions | #done #schema #cli #docs | [2026-12](2026-12.md) |
 | U-20261223-10 | 2026-12-23 | One extra per runner | #done #packaging #runner #docs | [2026-12](2026-12.md) |
 | U-20261223-09 | 2026-12-23 | Linux, macOS, lint, types and security in CI | #done #ci | [2026-12](2026-12.md) |
@@ -113,7 +114,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | File | Period | Entries |
 |---|---|---:|
-| [2026-12.md](2026-12.md) | 2026-12 | 11 |
+| [2026-12.md](2026-12.md) | 2026-12 | 12 |
 | [2026-11.md](2026-11.md) | 2026-11 | 3 |
 | [2026-10.md](2026-10.md) | 2026-10 | 23 |
 | [2026-09.md](2026-09.md) | 2026-09 | 13 |

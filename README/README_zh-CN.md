@@ -324,6 +324,7 @@ jobs:
 |---------|-------------|
 | `python -m test_pioneer run FILE... [--dry_run] [--run_id ID] [--artifacts_path DIR] [--keep_artifacts on_failure\|always\|never] [--report_path DIR] [--report_formats json,html,junit,markdown\|none] [--tags TAGS] [--skip_tags TAGS]` | 每次执行都通过为 0，有任何一次未通过为 1。`--dry_run` 只列出步骤 |
 | `python -m test_pioneer validate FILE... [--format text\|json] [--strict] [--base_dir DIR] [--no_file_check]` | 1 on an error (or a warning with `--strict`); `-` reads one workflow from standard input |
+| `python -m test_pioneer compare REPORT... [--format text\|json\|markdown] [--fail_on_new]` | 比较每个流程最新一次执行与先前的执行：新增的失败、不稳定的测试、变慢的步骤。加上 `--fail_on_new` 且有新增的失败时为 1 |
 | `python -m test_pioneer schema` | Prints the workflow JSON Schema |
 | `python -m test_pioneer init` | 在 `.TestPioneer` 创建模板项目；已存在时为 1 |
 | `python -m test_pioneer -e FILE` | Executes the workflow and always exits 0 (the earlier behaviour) |

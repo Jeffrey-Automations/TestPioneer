@@ -308,7 +308,7 @@ What the first round left open, in the order it is built. `progress.md` has the 
 
 ### Phase 9 — Run history
 
-- [ ] Compare a run with the ones before it: new failures, flaky tests, slower steps.
+- [x] Compare a run with the ones before it: new failures, flaky tests, slower steps.
 
 ### Phase 10 — CI ecosystem
 

@@ -268,3 +268,48 @@ Compatibility
 - ``artifacts`` is a new, optional step key; a workflow without it runs as before.
 - A run can now be ``failed`` where it used to pass unnoticed: when a collected runner report
   holds a failed test. ``python -m test_pioneer -e`` still exits with status 0 either way.
+
+Comparing Runs
+--------------
+
+``compare`` shows what changed in the newest run of a workflow since the runs before it:
+
+.. code-block:: bash
+
+   python -m test_pioneer compare history/*.json
+
+.. code-block:: text
+
+   tests/test.yaml: run 20261223T091500Z-5be0c1d2, compared with 6 earlier run(s)
+     New failures (1)
+       api_test > tests/api.json > GET http://localhost:8080/users: HTTPError('500 Server Error')
+     Flaky (1)
+       web_test > tests/web.json > click login: failed in 2 of 7 runs
+     Slower steps (1)
+       load_test: 41.3 s, usually 22.0 s
+
+It reads JSON reports and manifests, in any order, and sorts them by the time their runs started. A
+report is replaced by the next run, so copy it somewhere first; or set ``keep_artifacts: always`` and
+compare ``artifacts/*/testpioneer/manifest.json``. In CI, download the reports of earlier jobs.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 20 80
+
+   * - Section
+     - Meaning
+   * - New failures
+     - Failed now, and did not fail the last time it ran, or never ran before.
+   * - Still failing
+     - Failed now and the last time it ran.
+   * - Fixed
+     - Passed now and failed the last time it ran.
+   * - Flaky
+     - The outcome changed at least twice in the runs given, or the step passed only on a later attempt
+       (``retry``, :doc:`step-types`).
+   * - Slower steps
+     - Took more than 1.5 times as long as the median of the runs before, and at least a second longer.
+
+``--format markdown`` is for a CI job page and ``--format json`` for other tools. ``--fail_on_new`` exits with
+status 1 when there is a new failure, so a pipeline can tolerate the known ones. In Python,
+``compare_reports(paths)`` returns the same as a list of ``Comparison`` objects, one per workflow.
