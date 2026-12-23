@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import shutil
 from collections.abc import Iterator, Sequence
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 COLLECTED_DIR = "collected"
 # Coarse file systems store modification times in steps of up to two seconds.
@@ -28,11 +28,11 @@ def _inside(path: Path, directory: Path) -> bool:
 
 
 def pattern_refusal(pattern: str) -> str | None:
-    """Say why a pattern may not be used, or return ``None`` when it may."""
-    path = Path(pattern)
+    """Say why a pattern may not be used, or return ``None`` when it may: the same on every system."""
+    path = PureWindowsPath(pattern)  # it knows drives and both separators
     if not pattern.strip():
         return "it is empty"
-    if path.is_absolute() or path.drive or pattern.startswith(("/", "\\")):
+    if path.drive or path.root:
         return "it is not relative to the working directory"
     if ".." in path.parts:
         return "it leaves the working directory"
