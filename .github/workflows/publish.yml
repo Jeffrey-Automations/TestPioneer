@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   publish:
-    name: Bump version and publish
+    name: Set the version and publish
     runs-on: ubuntu-latest
     timeout-minutes: 30  # about 3x the slowest recent run, at least 15
     if: "!contains(github.event.head_commit.message, '[skip publish]')"
@@ -32,43 +32,20 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Bump patch version in pyproject.toml
+      # The version in pyproject.toml when it has no tag yet, otherwise the next patch.
+      - name: Set the version to release
         id: bump
         shell: bash
-        run: |
-          python - <<'PY'
-          import os
-          import pathlib
-          import re
+        run: git tag --list 'v*' | python scripts/stable_release.py
 
-          path = pathlib.Path("pyproject.toml")
-          text = path.read_text(encoding="utf-8")
-          match = re.search(r'^version\s*=\s*"(\d+)\.(\d+)\.(\d+)"', text, re.MULTILINE)
-          if not match:
-              raise SystemExit("version field not found in pyproject.toml")
-          major, minor, patch = (int(x) for x in match.groups())
-          new_version = f"{major}.{minor}.{patch + 1}"
-          text = re.sub(
-              r'^version\s*=\s*"\d+\.\d+\.\d+"',
-              f'version = "{new_version}"',
-              text,
-              count=1,
-              flags=re.MULTILINE,
-          )
-          path.write_text(text, encoding="utf-8")
-          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
-              fh.write(f"new_version={new_version}\n")
-          print(f"Bumped version to {new_version}")
-          PY
-
-      - name: Commit version bump and tag
+      - name: Commit the version and tag it
         env:
           NEW_VERSION: ${{ steps.bump.outputs.new_version }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add pyproject.toml
-          git commit -m "Bump version to ${NEW_VERSION} [skip publish]"
+          git diff --cached --quiet || git commit -m "Bump version to ${NEW_VERSION} [skip publish]"
           git tag "v${NEW_VERSION}"
           git push origin main
           git push origin "v${NEW_VERSION}"

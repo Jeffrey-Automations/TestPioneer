@@ -49,6 +49,7 @@ that result, and one consolidated report (JSON, HTML, optional JUnit XML and Mar
 | `test_pioneer/utils/` | `exception/` (exceptions and tags), `package/check.py` (`is_installed`) |
 | `test/` | pytest suite. `test/unit_test/` holds the sample workflows that CI's integration job executes, excluded from pytest by `addopts = "--ignore=test/unit_test"`. They need no browser, display or external service except one small download: a page from `site/` is served with `http.server` and tested with the API, load and file runners. Each `test_*.py` there exits 1 when its run does not pass; what the runners write goes to `output/` |
 | `scripts/dev_release.py` | Release helper for the dev channel (stdlib only): picks the next `test_pioneer_dev` version from PyPI and tells whether the built wheel differs from the newest published one |
+| `scripts/stable_release.py` | Release helper for the stable channel (stdlib only): from the tags on standard input it picks the version that `publish.yml` releases |
 | `Dockerfile_GUI`, `Dockerfile_NonGUI`, `docker_gui_test/`, `docker_non_gui_test/`, `docker_*_requirements.txt` | Container images: the default build is the base image, `--target selftest` adds the bundled sample YAML/JSON and runs it |
 | `docs/` | Sphinx docs, one page per question: first steps (`installation`, `getting-started`), writing workflows (`yaml-configuration`, `step-types`, `step-settings`, `variables`, `runners`), running and checking (`command-line`, `validation`, `reports`, `artifacts`, `continuous-integration`, `docker`), reference (`api-reference`, `troubleshooting`, `migration`, `changelog`). CI reads them with Sphinx and warnings as errors, and `test/test_docs_examples.py` checks every workflow example, that every key is documented and that every page is in the index. The `.md` files there and `updates/` are notes for the people who work on the project |
 
@@ -100,7 +101,10 @@ that result, and one consolidated report (JSON, HTML, optional JUnit XML and Mar
     text value except `name`, `close_program`, `include`, `tags` and `matrix`;
   - the same contract is published as a JSON Schema, `schema/testpioneer.schema.json`.
 - **PyPI packages**: `test_pioneer` (stable) and `test_pioneer_dev` (dev channel), both published by CI.
-  - Stable: a push to `main` runs `publish.yml`, which bumps `pyproject.toml`, tags and uploads.
+  - Stable: a push to `main` runs `publish.yml`, which tags and uploads. `scripts/stable_release.py`
+    chooses the version: the one in `pyproject.toml` when it has no tag yet, which is how a new major or
+    minor version starts, otherwise the next patch, which the job commits to `main`. `main` is therefore ahead
+    of `dev` in that line: merge `main` into `dev` before changing it there, or the release conflicts.
   - Dev: the `publish-dev` job of `ci.yml` runs after `lint`, `engine`, `action`, `unit-test` and `integration-test` on a push
     to `dev` (never on `main`, a pull request or the schedule). It builds from `dev.toml` and uploads
     when the commit is still the tip of `dev` and the wheel differs from the newest published one.
@@ -272,10 +276,10 @@ the step and the run `failed`.
 - **`run_folder`** passes the folder's `.json` files, as sorted string paths, to the runner's `execute_files`.
 - **PyBreeze** depends on these names:
   - it launches `python -m test_pioneer -e <yaml>`
-    (`PyBreeze/pybreeze/extend/process_executor/test_pioneer/test_pioneer_process_manager.py`), and from
-    its pull request #190 on also `run <yaml> --report_formats json,html,junit --report_path <folder>`,
+    (`PyBreeze/pybreeze/extend/process_executor/test_pioneer/test_pioneer_process_manager.py`), and
+    also `run <yaml> --report_formats json,html,junit --report_path <folder>`,
     of which it opens `<folder>/testpioneer-junit.xml`, and `validate <yaml>`;
-  - from the same pull request on, its language service reads `schema` (the keys, values and descriptions
+  - its language service reads `schema` (the keys, values and descriptions
     under `properties`, `items`, `enum` and `$defs`) and `validate - --format json --no_file_check`
     (`files[].diagnostics[]`: `severity`, `code`, `message`, `line`, `column`), and takes a YAML file for
     a workflow when its steps are under `jobs.steps` (`pybreeze/utils/language_service/workflow_*.py`);

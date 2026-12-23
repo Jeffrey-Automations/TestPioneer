@@ -26,7 +26,7 @@ from test_pioneer.executor.pioneer_executor import execute_yaml
 from test_pioneer.executor.step_listing import describe_steps
 from test_pioneer.executor.workflow_file import plan_workflow
 from test_pioneer.models.diagnostic import Diagnostic, Severity, ValidationResult, format_path
-from test_pioneer.models.result import RunResult, Status
+from test_pioneer.models.result import RunResult, Status, StepResult
 from test_pioneer.project.create_template_structure import create_template_dir
 from test_pioneer.report.formats import REPORT_FORMATS
 from test_pioneer.report.history import compare_reports, render_markdown_comparison, render_text
@@ -192,8 +192,14 @@ def _validate(args: argparse.Namespace) -> int:
     return EXIT_OK if passed else EXIT_INVALID
 
 
+def _step_problem(step: StepResult) -> str:
+    """Describe a step that did not pass in one line: only the first one of its message."""
+    reason = (step.message or "").strip().partition("\n")[0]
+    return f"  {step.name} {step.status.value}" + (f": {reason}" if reason else "")
+
+
 def _run_summary(result: RunResult) -> str:
-    """Describe a finished run in one line, followed by one line per report file."""
+    """Describe a finished run in one line, followed by one per step that did not pass and per report file."""
     counts = result.summary()
     line = f"Run {result.run_id} {result.status.value}: {counts['total']} runner execution(s)"
     by_status = [f"{counts[status.value]} {status.value}" for status in Status if counts[status.value]]
@@ -207,7 +213,8 @@ def _run_summary(result: RunResult) -> str:
     flaky = result.flaky_steps()
     if flaky:
         line += f"; {len(flaky)} flaky step(s): {', '.join(step.name for step in flaky)}"
-    return "\n".join([line, *(f"Report: {path}" for path in result.reports)])
+    problems = [_step_problem(step) for step in result.steps if step.status in (Status.FAILED, Status.ERROR)]
+    return "\n".join([line, *problems, *(f"Report: {path}" for path in result.reports)])
 
 
 def _run_file(path: str, options: RunOptions) -> bool:

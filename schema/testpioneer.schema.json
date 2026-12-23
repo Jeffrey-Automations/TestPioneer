@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://raw.githubusercontent.com/Integration-Automation/TestPioneer/main/schema/testpioneer.schema.json",
+  "$id": "https://raw.githubusercontent.com/Jeffrey-Automations/TestPioneer/main/schema/testpioneer.schema.json",
   "title": "TestPioneer workflow",
   "description": "A YAML workflow executed by test_pioneer.",
   "version": "1.4.0",

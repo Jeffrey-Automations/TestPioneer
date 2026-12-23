@@ -27,6 +27,7 @@ New for running
   step and runner; for light and dark, small screens and the keyboard (:doc:`reports`)
 - A Markdown summary for the page of a CI job
 - ``compare`` shows new failures, flaky tests and slower steps since the runs before (:ref:`comparing-runs`)
+- ``run`` ends with the steps that did not pass and why, such as the extra to install for a missing runner
 - ``run`` takes several workflows, ``--tags`` and ``--skip_tags``, and ``--dry_run`` to list the steps; ``init`` creates a
   starter project (:doc:`command-line`)
 - A GitHub Action and a pre-commit hook (:doc:`continuous-integration`)

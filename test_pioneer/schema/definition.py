@@ -21,7 +21,7 @@ from test_pioneer.schema.spec import (
 # used to validate no longer does.
 SCHEMA_VERSION = "1.4.0"
 SCHEMA_DRAFT = "https://json-schema.org/draft/2020-12/schema"
-SCHEMA_ID = ("https://raw.githubusercontent.com/Integration-Automation/TestPioneer/main/"
+SCHEMA_ID = ("https://raw.githubusercontent.com/Jeffrey-Automations/TestPioneer/main/"
              "schema/testpioneer.schema.json")
 
 

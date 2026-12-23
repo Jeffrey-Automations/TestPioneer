@@ -264,16 +264,16 @@ Keep the existing English/Traditional Chinese/Simplified Chinese README structur
 
 The engine side of this phase is in place: `load_yaml()`, `validate_yaml()`, `lint_yaml()` and
 `get_yaml_schema()`, `validate --format json`, the published schema, the run result and the report
-files. The editor and the workspace themselves are built in PyBreeze, in its pull request #190
-(`progress.md` #9): completion, hover and diagnostics for workflows, "Validate", and "Run with
+files. The editor and the workspace themselves are in PyBreeze, since its pull request #190
+(U-20261223-17): completion, hover and diagnostics for workflows, "Validate", and "Run with
 report" in its report viewer. The workflow stays a text file there, so nothing rewrites its YAML.
 
-- [ ] Build YAML editor around the schema.
-- [ ] Add completion and inline diagnostics.
-- [ ] Add run controls/status.
-- [ ] Add artifact/report viewer.
-- [ ] Add UI integration tests.
-- [ ] Ensure YAML round-trip compatibility.
+- [x] Build YAML editor around the schema.
+- [x] Add completion and inline diagnostics.
+- [x] Add run controls/status.
+- [x] Add artifact/report viewer.
+- [x] Add UI integration tests.
+- [x] Ensure YAML round-trip compatibility.
 
 ### Phase 5 — Documentation
 
