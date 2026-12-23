@@ -263,7 +263,13 @@ the step and the run `failed`.
 - **`run_folder`** passes the folder's `.json` files, as sorted string paths, to the runner's `execute_files`.
 - **PyBreeze** depends on these names:
   - it launches `python -m test_pioneer -e <yaml>`
-    (`PyBreeze/pybreeze/extend/process_executor/test_pioneer/test_pioneer_process_manager.py`);
+    (`PyBreeze/pybreeze/extend/process_executor/test_pioneer/test_pioneer_process_manager.py`), and from
+    its pull request #190 on also `run <yaml> --report_formats json,html,junit --report_path <folder>`,
+    of which it opens `<folder>/testpioneer-junit.xml`, and `validate <yaml>`;
+  - from the same pull request on, its language service reads `schema` (the keys, values and descriptions
+    under `properties`, `items`, `enum` and `$defs`) and `validate - --format json --no_file_check`
+    (`files[].diagnostics[]`: `severity`, `code`, `message`, `line`, `column`), and takes a YAML file for
+    a workflow when its steps are under `jobs.steps` (`pybreeze/utils/language_service/workflow_*.py`);
   - it imports `create_template_dir`
     (`pybreeze/pybreeze_ui/menu/automation_menu/test_pioneer_menu/build_test_pioneer_menu.py`).
 - **Runner artifact contract**, offered to the runner packages: every runner execution gets
@@ -297,7 +303,7 @@ the step and the run `failed`.
   - `python -m test_pioneer run`: exit status 0 (passed) or 1, and its summary lines;
   - `<report_path>/testpioneer-report.json` (the same `RunResult.to_dict()`),
     `testpioneer-report.html`, `testpioneer-junit.xml` and `testpioneer-summary.md`, documented in `docs/reports.rst`.
-- **Validation contract**, offered to editors and UIs (PyBreeze is the intended consumer):
+- **Validation contract**, offered to editors and UIs (PyBreeze is the first consumer):
   - `schema/testpioneer.schema.json`, at that path and under the `$id` URL it declares. Its
     `version` follows `SCHEMA_VERSION`: a minor bump adds something, a major bump is for a
     workflow that used to validate and no longer does;
