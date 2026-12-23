@@ -12,7 +12,8 @@ from test_pioneer import execute_yaml
 from test_pioneer.runner.registry import RUNNERS
 from test_pioneer.utils.package.check import EXTRAS, not_installed
 
-PROJECT = tomllib.loads((Path(__file__).resolve().parents[1] / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+ROOT = Path(__file__).resolve().parents[1]
+PROJECT = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
 DECLARED = PROJECT["optional-dependencies"]
 
 
@@ -40,9 +41,12 @@ class TestExtras:
 
         assert sorted(DECLARED["all"]) == sorted(others)
 
-    def test_a_plain_installation_brings_the_same_runners_as_all(self):
-        """Until version 1.0; a floor raised in one place only would differ here."""
-        assert set(DECLARED["all"]) <= set(PROJECT["dependencies"])
+    def test_a_plain_installation_brings_what_the_engine_job_of_ci_installs_and_no_runner(self):
+        engine = (ROOT / ".github" / "requirements" / "engine.in").read_text(encoding="utf-8").splitlines()
+        needed = {line.lower() for line in engine if not line.startswith("#")}
+
+        assert set(PROJECT["dependencies"]) == needed
+        assert not needed & {_module(requirement) for requirement in DECLARED["all"] + DECLARED["gui"]}
 
 
 class TestMissingPackage:

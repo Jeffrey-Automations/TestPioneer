@@ -261,10 +261,10 @@ the step and the run `failed`.
 
 ## 6. Cross-project boundaries
 
-- **Declared dependencies** (`pyproject.toml`): `je_web_runner`, `je_load_density`, `je_api_testka`,
-  `automation-file`, `psutil`, `pyyaml`. The extras `web`, `api`, `load` and
-  `file` name one runner package each, `all` those four, and `gui` adds `je_auto_control`. The engine
-  itself needs only `psutil` and `pyyaml`; version 1.0 makes the runners optional (`progress.md` #22).
+- **Declared dependencies** (`pyproject.toml`): `psutil` and `pyyaml`, which is all the engine needs. The
+  runners are optional since version 1.0: the extras `web` (`je_web_runner`), `api` (`je_api_testka`),
+  `load` (`je_load_density`) and `file` (`automation-file`) name one package each, `all` those four, and
+  `gui` is `je_auto_control`. Who installs `test_pioneer` for its runners has to name an extra.
 - **In-process imports**:
   - `execute_action` (for `run`) and `execute_files` (for `run_folder`) from `je_web_runner`,
     `je_api_testka`, `je_load_density` and `automation_file` in `executor/run/utils.py`;
@@ -292,7 +292,7 @@ the step and the run `failed`.
   variable set, a report asked for under a relative name is written below the directory; and
   `--execute_file` exits non-zero when an action failed. First released in je_web_runner 0.0.94,
   je_api_testka 0.0.148, je_load_density 0.0.79, automation_file 0.0.54 (exit status only, it
-  writes no report) and je_auto_control 0.0.229. These are the dependency floors in
+  writes no report) and je_auto_control 0.0.229. These are the floors of the extras in
   `pyproject.toml` and `dev.toml`; do not lower them.
 - **Failure counters of the runner packages**, read by `runner/failures.py` for an in-process call,
   which has no exit status: `executor.settings.reporter.on_failure` (`je_web_runner`, `je_load_density`,

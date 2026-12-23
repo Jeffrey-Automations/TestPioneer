@@ -4,6 +4,12 @@ Changelog
 What changed for the people who use TestPioneer. :doc:`migration` says what to look out for when you
 upgrade.
 
+1.0.0
+-----
+
+- **An installation without extras brings no runner.** Install ``test_pioneer[all]`` for what
+  ``test_pioneer`` brought until now, or only the runners you use (:doc:`migration`)
+
 0.1.44
 ------
 
