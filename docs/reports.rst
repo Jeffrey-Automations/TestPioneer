@@ -215,11 +215,24 @@ are as in the manifest, which holds the same data.
 HTML Report
 -----------
 
-``testpioneer-report.html`` shows the status of the run, counts of runner executions and recorded
-tests, the steps in order, and one block per runner execution with its message, its recorded
-tests (failures first) and links to its kept artifacts, the raw runner report among them.
+``testpioneer-report.html`` answers the questions about a run in the order they come up:
 
-The page is a single file with no script and no external resource, so it can be attached to a CI
+1. **Did it pass?** The outcome and one or two sentences: how many steps and recorded tests did not
+   pass, what did not run, and what passed only on a later attempt.
+2. **Where did it break, and what took the time?** A strip with one part per step, as wide as the
+   step took long. A part leads to its step.
+3. **What failed, and why?** Every failed test and step with its message, up to ten tests per runner.
+   A link leads to the runner that recorded it.
+4. **Everything else.** All steps, then one section per runner execution with its recorded tests and
+   its kept artifacts, the raw runner report among them. The section of a runner that passed is
+   closed. A test that was recorded many times, as in a load test, is one row with its number.
+
+"Show only what did not pass" leaves out the steps and runners that passed; a flaky step stays.
+
+The page follows the light or dark setting of the system, fits a phone, can be used with the keyboard
+and can be printed. Every status has a word and a sign, not only a colour.
+
+It is a single file with no script and no external resource, so it can be attached to a CI
 run or mailed as it is. The artifact links are relative to the page: keep ``report/`` and
 ``artifacts/`` side by side, or upload both, for them to work. Every name and message that comes
 from a workflow or a runner is escaped.

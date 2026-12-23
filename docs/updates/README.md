@@ -58,6 +58,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261223-14 | 2026-12-23 | HTML report laid out anew | #done #report #docs | [2026-12](2026-12.md) |
 | U-20261223-13 | 2026-12-23 | GitHub Action and pre-commit hook | #done #ci #docs | [2026-12](2026-12.md) |
 | U-20261223-12 | 2026-12-23 | Compare a run with the ones before it | #done #report #cli #docs | [2026-12](2026-12.md) |
 | U-20261223-11 | 2026-12-23 | Retry, step outputs, matrix and CLI additions | #done #schema #cli #docs | [2026-12](2026-12.md) |
@@ -115,7 +116,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | File | Period | Entries |
 |---|---|---:|
-| [2026-12.md](2026-12.md) | 2026-12 | 13 |
+| [2026-12.md](2026-12.md) | 2026-12 | 14 |
 | [2026-11.md](2026-11.md) | 2026-11 | 3 |
 | [2026-10.md](2026-10.md) | 2026-10 | 23 |
 | [2026-09.md](2026-09.md) | 2026-09 | 13 |

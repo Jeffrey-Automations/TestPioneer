@@ -31,6 +31,8 @@ Unreleased
 - ``include`` takes the steps of another workflow file (:doc:`step-types`)
 - ``tags`` on a step, with ``--tags`` and ``--skip_tags`` for ``python -m test_pioneer run`` and in ``RunOptions``
 - ``max_parallel`` limits how many scripts of a ``parallel_run`` step run at the same time
+- A new HTML report: the outcome in a sentence, a time strip of the steps, what failed and why, then every
+  step and runner; for light and dark, small screens and the keyboard (:doc:`reports`)
 - Report format ``markdown``: a short summary for a CI job page (:doc:`reports`)
 - Installed packages can add runners (:doc:`runners`)
 - The workflow schema is version 1.4.0, the result format version 1.1 (``attempts``, ``flaky``, ``retried``)

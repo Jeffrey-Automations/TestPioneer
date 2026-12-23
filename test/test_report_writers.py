@@ -1,5 +1,6 @@
 """Tests for the consolidated report: JSON, HTML and JUnit XML."""
 import json
+import re
 from datetime import datetime
 from pathlib import Path
 from xml.etree import ElementTree  # nosec B405  # nosemgrep  # parses only XML written by this test
@@ -78,19 +79,81 @@ class TestHtml:
     def test_the_page_shows_the_run_the_steps_and_the_runners(self, tmp_path):
         page = render_html(_result(), tmp_path / "report")
         assert page.startswith("<!DOCTYPE html>")
-        assert "Run <b>r1</b>" in page
-        assert "tests/test.yaml" in page
+        assert "<title>Failed: tests/test.yaml, run r1</title>" in page
+        assert "<dt>Run</dt><dd>r1</dd>" in page
         for text in ("parallel_tests", "download_asset", "api-runner: tests/api.json",
                      "web-runner: tests/web.json", "post http://localhost/login", "status_code 500 != 200",
-                     "1 of 2 recorded test(s) failed", "exit code 0"):
+                     "exit code 0", "2026-10-08 03:15:42 UTC"):
             assert text in page
         assert page.count('class="badge failed"') >= 3
         assert "Warning: artifact pattern &#x27;x&#x27; matched no file written by this runner" in page
 
-    def test_the_tiles_count_runners_and_recorded_tests(self, tmp_path):
+    @pytest.mark.parametrize("statuses, sentence", [
+        ([Status.PASSED], "The only step passed."),
+        ([Status.PASSED] * 3, "All 3 steps passed."),
+        ([Status.PASSED, Status.FAILED, Status.CANCELLED], "1 of 3 steps did not pass. 1 step did not run."),
+        ([Status.PASSED, Status.CANCELLED, Status.CANCELLED], "1 of 3 steps passed. 2 steps did not run."),
+        ([], "No step ran."),
+    ])
+    def test_the_page_starts_with_how_the_run_went(self, tmp_path, statuses, sentence):
+        steps = [StepResult(str(number), "wait", status) for number, status in enumerate(statuses)]
+        assert f'<p class="verdict">{sentence}</p>' in render_html(RunResult("r1", steps=steps), tmp_path)
+
+    def test_recorded_tests_and_flaky_steps_are_part_of_it(self, tmp_path):
+        result = _result()
+        result.steps.append(StepResult("again", "wait", Status.PASSED, attempts=2))
+        page = render_html(result, tmp_path)
+        assert "1 step passed only on a later attempt. 2 tests recorded, 1 failed.</p>" in page
+
+    def test_what_failed_comes_first_with_its_reason(self, tmp_path):
         page = render_html(_result(), tmp_path)
-        assert "Runner executions</span><b>2</b>1 passed, 1 failed" in page
-        assert "Recorded tests</span><b>2</b>1 passed, 1 failed" in page
+        top = page[page.index("<h2>What failed</h2>"):page.index("<h2>Steps</h2>")]
+        assert "<h3>post http://localhost/login</h3>" in top
+        assert "status_code 500 != 200" in top
+        assert '<a href="#runner-1">api-runner: tests/api.json</a> in step parallel_tests' in top
+        assert "<h3>download_asset</h3>" in top
+        # Its runner says why it failed, and a step that never ran did not fail.
+        assert "<h3>parallel_tests</h3>" not in top
+        assert "<h3>later</h3>" not in top
+
+    def test_a_run_that_passed_has_nothing_that_failed_and_nothing_to_filter(self, tmp_path):
+        page = render_html(RunResult("r1", steps=[StepResult("a", "wait", Status.PASSED)]), tmp_path)
+        assert "What failed" not in page
+        assert 'id="only"' not in page
+
+    def test_the_time_strip_has_a_part_for_every_step(self, tmp_path):
+        page = render_html(_result(), tmp_path)
+        strip = page[page.index('<nav class="strip"'):page.index("</nav>")]
+        assert [strip.count(f'href="#step-{number}"') for number in (1, 2, 3)] == [1, 1, 1]
+        assert 'style="flex-grow:1600"' in strip
+        assert 'aria-label="later: cancelled, 0 ms"' in strip
+
+    def test_every_link_on_the_page_leads_somewhere(self, tmp_path):
+        page = render_html(_result(), tmp_path)
+        targets = set(re.findall(r'href="#([\w-]+)"', page))
+        assert targets == {"step-1", "step-2", "step-3", "runner-1"}
+        assert all(page.count(f'id="{target}"') == 1 for target in targets)
+
+    def test_equal_tests_are_shown_once_with_their_number(self, tmp_path):
+        result = _result()
+        result.runners[0].cases = [CaseResult("GET /", Status.PASSED)] * 90
+        page = render_html(result, tmp_path)
+        assert page.count("GET /<") == 1
+        assert '<th class="num">Times</th>' in page
+        assert '<td class="num">90</td>' in page
+        assert "<summary>90 tests passed</summary>" in page
+
+    def test_many_failures_of_one_runner_are_cut_at_the_top_only(self, tmp_path):
+        result = _result()
+        result.runners[0].cases = [CaseResult(f"case {number}", Status.FAILED) for number in range(12)]
+        page = render_html(result, tmp_path)
+        assert "2 more of this runner" in page
+        assert page.count("case 11<") == 1
+
+    def test_only_a_runner_that_did_not_pass_is_open(self, tmp_path):
+        page = render_html(_result(), tmp_path)
+        assert '<details id="runner-1" class="runner" open>' in page
+        assert '<details id="runner-2" class="runner is-passed">' in page
 
     def test_artifacts_are_linked_relative_to_the_page(self, tmp_path, monkeypatch):
         monkeypatch.chdir(tmp_path)
@@ -103,7 +166,7 @@ class TestHtml:
         result = _result()
         result.artifact_dir = None
         page = render_html(result, tmp_path)
-        assert "<a href" not in page
+        assert set(re.findall(r'<a href="(.)', page)) == {"#"}
         assert "stdout.log" in page
 
     def test_markup_in_names_and_messages_is_escaped(self, tmp_path):
@@ -125,21 +188,16 @@ class TestHtml:
         page = render_html(result, Path("report"))
         assert 'href="../artifacts/r1/runners/api-runner/01/a%20b%22c.log"' in page
 
-    def test_a_long_list_of_passed_tests_is_folded(self, tmp_path):
-        result = _result()
-        result.runners[0].cases = [CaseResult(f"case {index}", Status.PASSED) for index in range(25)]
-        page = render_html(result, tmp_path)
-        assert "<summary>5 more passed</summary>" in page
-
-    def test_a_run_without_runners_says_so(self, tmp_path):
+    def test_a_run_that_did_not_start_says_why(self, tmp_path):
         page = render_html(RunResult(run_id="r1", message="No jobs tag", status=Status.ERROR), tmp_path)
-        assert '<p class="muted">None.</p>' in page
+        assert "<h2>Runners</h2>" not in page
         assert "No jobs tag" in page
         assert "inline YAML" in page
 
     def test_the_page_loads_nothing_and_runs_no_script(self, tmp_path):
         page = render_html(_result(), tmp_path)
         assert "<script" not in page
+        assert "default-src 'none'" in page
         assert "http://" not in page.replace("http://localhost", "")
         assert "https://" not in page
 
