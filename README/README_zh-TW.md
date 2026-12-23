@@ -284,7 +284,7 @@ create_template_dir()
 
 ### 步驟類型
 
-每個步驟都有 `name` 與一個動作鍵。每個步驟也都能設定 `continue_on_error: true`（失敗時繼續往下執行）與 `always_run: true`（先前的步驟失敗或流程逾時後仍會執行）。`retry: 2` 會重試失敗的步驟，最多兩次；重試後才通過的步驟會標為不穩定（flaky）。`tags: [smoke]` 為步驟加上標籤，供 `run --tags` 與 `run --skip_tags` 挑選；沒有標籤的步驟一律執行。
+每個步驟都有 `name` 與一個動作鍵。每個步驟也都能設定 `continue_on_error: true`（失敗時繼續往下執行）與 `always_run: true`（先前的步驟失敗或流程逾時後仍會執行）。`retry: 2` 會重試失敗的步驟，最多兩次；重試後才通過的步驟會標為不穩定（flaky）。執行、下載或等待類的步驟還能用 `matrix: {BROWSER: [chrome, firefox]}` 讓每個值各跑一次，並用 `outputs` 把值交給後面的步驟，寫成 `${{ steps.NAME.OUTPUT }}`。`tags: [smoke]` 為步驟加上標籤，供 `run --tags` 與 `run --skip_tags` 挑選；沒有標籤的步驟一律執行。
 
 | 動作鍵 | 其他鍵 | 作用 |
 |------------|------------|--------------|

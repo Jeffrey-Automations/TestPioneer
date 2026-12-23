@@ -139,6 +139,16 @@ A **warning** depends on the machine the check runs on, or is a leftover that th
      - warning
      - A variable without a default that is not set on this machine. The workflow does not start
        without it.
+   * - ``invalid-output``
+     - error
+     - An entry of ``outputs`` that cannot be read, or whose step an expression could not name.
+   * - ``undefined-output``
+     - warning
+     - An output that no step before this one declares. The workflow does not start without it, unless
+       a file that includes this one has the step.
+   * - ``invalid-matrix``
+     - error
+     - A ``matrix`` that cannot be used: a wrong name or value, or too many combinations.
    * - ``plain-text-secret``
      - warning
      - A ``password`` that is written in the workflow.

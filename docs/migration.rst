@@ -88,7 +88,7 @@ After 0.1.43
 - **``python -m test_pioneer run`` closes the programs its workflow left open**, also after a
   failed step. ``-e`` and ``execute_yaml`` still leave them running.
 - **Keys that used to be ignored now have a meaning**: ``timeout`` at the top level and on a step,
-  ``isolated``, ``continue_on_error``, ``always_run``, ``retry``, ``wait_for``, ``env``, ``include``, ``tags`` and, in
+  ``isolated``, ``continue_on_error``, ``always_run``, ``retry``, ``wait_for``, ``env``, ``outputs``, ``matrix``, ``include``, ``tags`` and, in
   ``parallel_run``, ``max_parallel``. ``validate`` reported them as unknown. A value that cannot be used is refused with a ``YamlException`` before any step runs.
 - **Text that contains** ``${{`` **is an expression** (:doc:`variables`). It used to be passed on as it was;
   one that is not supported, or names a variable that is not set, now stops the workflow before its

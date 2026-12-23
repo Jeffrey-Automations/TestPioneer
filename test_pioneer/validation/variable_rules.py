@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from test_pioneer.models.diagnostic import Diagnostic, Severity, YamlPath
 from test_pioneer.validation.yaml_loader import YamlDocument
 from test_pioneer.variables.expansion import LITERAL_KEYS, env_problem, holds_expression, variable_name
-from test_pioneer.variables.expressions import SECRETS, ExpressionError, has_expression, references
+from test_pioneer.variables.expressions import SECRETS, STEPS, ExpressionError, Reference, has_expression, references
 
 _STEPS: YamlPath = ("jobs", "steps")
 
@@ -59,8 +59,8 @@ class _VariableRules:
                 yield from self._check_step(step, _STEPS + (index,), names)
 
     def _check_step(self, step: Mapping[object, object], path: YamlPath, names: _Names) -> Iterator[Diagnostic]:
-        yield from self._check_env(step.get("env"), path + ("env",), names)
-        own = names.with_block(step.get("env"))
+        yield from self._check_env(step.get("env"), path + ("env",), names.with_block(step.get("matrix")))
+        own = names.with_block(step.get("matrix")).with_block(step.get("env"))
         for key, value in step.items():
             where = path + (str(key),)
             if key in LITERAL_KEYS and holds_expression(value):
@@ -99,11 +99,33 @@ class _VariableRules:
             yield self._problem(Severity.ERROR, "invalid-expression", str(error), path)
             return
         for reference in found:
+            if reference.scope == STEPS:
+                if path[:2] != _STEPS:
+                    yield self._problem(Severity.ERROR, "invalid-expression",
+                                        "the output of a step can only be used in a step", path)
+                continue
             known = names.secrets if reference.scope == SECRETS else names.env
             if reference.default is None and variable_name(reference.name) not in known:
                 yield self._problem(Severity.WARNING, "undefined-variable",
                                     f"the environment variable {reference.name} is not set here; the workflow does "
                                     "not start without it", path)
+
+
+def used_outputs(value: object, path: YamlPath,
+                 visited: set[int] | None = None) -> Iterator[tuple[YamlPath, Reference]]:
+    """Yield the outputs of other steps that the texts in ``value`` use, with where each is used."""
+    visited = visited if visited is not None else set()
+    if has_expression(value):
+        try:
+            found = references(str(value))
+        except ExpressionError:
+            return
+        yield from ((path, reference) for reference in found if reference.scope == STEPS)
+    elif isinstance(value, (dict, list)) and id(value) not in visited:
+        visited.add(id(value))
+        entries = value.items() if isinstance(value, dict) else enumerate(value)
+        for key, item in entries:
+            yield from used_outputs(item, path + (key if isinstance(key, int) else str(key),), visited)
 
 
 def check_variables(document: YamlDocument, inherited: Iterable[str] = ()) -> list[Diagnostic]:

@@ -14,6 +14,8 @@ Unreleased
 - ``wait_for`` waits until a URL, a port or a file is ready
 - ``continue_on_error`` and ``always_run`` decide what a failed step does to the ones after it
 - ``retry`` tries a failed step again; one that passes then is marked as flaky (:doc:`step-types`)
+- ``outputs`` hands values to later steps, as ``${{ steps.STEP.OUTPUT }}`` (:doc:`variables`)
+- ``matrix`` runs a step once for each combination of variables (:doc:`step-types`)
 - ``isolated: true`` runs the runner of a ``run`` or ``run_folder`` step as a sub-process, so its
   exit status counts
 - Variables: ``${{ env.NAME }}``, with an optional default, and ``env`` for a step or the whole workflow

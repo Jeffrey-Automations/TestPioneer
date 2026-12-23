@@ -50,14 +50,17 @@ Expressions
    * - ``${{ secrets.NAME }}``
      - The variable ``NAME`` of the environment TestPioneer was started in. Its value is masked.
        It takes a default too.
+   * - ``${{ steps.STEP.OUTPUT }}``
+     - A value that an earlier step has handed over; see `Outputs of Steps`_. It takes a default too.
 
 There are no other expressions: no operators, functions or conditions.
 
 - An expression can be used in any text value, more than once and next to other text. It cannot be
-  used in ``name``, ``close_program``, ``include`` and ``tags``, and not where a number, ``true``/``false`` or one of a
+  used in ``name``, ``close_program``, ``include``, ``tags`` and ``matrix``, and not where a number, ``true``/``false`` or one of a
   fixed list of words is expected, such as ``timeout`` or ``with``.
-- All expressions are replaced before the first step runs. A variable that is not set stops the
-  workflow there, so a run never fails halfway because of one.
+- All variables and secrets are replaced before the first step runs. A variable that is not set stops
+  the workflow there, so a run never fails halfway because of one. The outputs of steps follow when the
+  step that uses them starts; whether an earlier step declares them is checked before the first step.
 - The YAML is parsed first and the values are put in afterwards. Whatever a variable holds, it cannot
   add a step or a key to the workflow, and an expression in it is not evaluated.
 - Quote an expression inside ``[...]`` or ``{...}``: ``["${{ env.SCRIPT }}"]``.
@@ -86,6 +89,55 @@ Whether a runner's script can use them depends on the runner:
      - ``${ENV.NAME}``
    * - ``api-runner``, ``file-runner``, ``gui-runner``
      - No placeholder for environment variables.
+
+Outputs of Steps
+----------------
+
+A step hands values to the steps after it by naming the files that hold them in ``outputs``:
+
+.. code-block:: yaml
+
+   - name: login
+     run: tests/login.json              # writes build/session.json
+     with: api-runner
+     outputs:
+       token:
+         file: build/session.json
+         key: data.token
+         secret: true
+
+   - name: load_test
+     run: tests/load.json
+     with: load-runner
+     env:
+       API_TOKEN: ${{ steps.login.token }}
+
+.. list-table::
+   :header-rows: 1
+   :widths: 15 15 70
+
+   * - Key
+     - Required
+     - Description
+   * - ``file``
+     - Yes
+     - The file, relative to the working directory and inside it, at most 1 MiB of UTF-8 text.
+   * - ``key``
+     - No
+     - Where the value is in a JSON file: names and list positions separated by dots, such as
+       ``data.users.0.id``. It must lead to a text, a number, or ``true`` or ``false``. Without ``key`` the
+       whole text of the file is the value, without the white space around it.
+   * - ``secret``
+     - No
+     - ``true`` masks the value from then on as a secret is, and in what the run has written before.
+
+- ``run``, ``run_folder``, ``parallel_run``, ``download_file``, ``unzip_zipfile`` and ``wait_for`` steps can
+  have outputs. For a program, wait with ``wait_for`` for the file it writes and give that step the output.
+- The files are read when the step has done its work. A file that is missing, or older than the run, or
+  does not have the key, fails the step: a value of an earlier run is never used.
+- The name of a step with outputs consists of letters, digits, ``_`` and ``-``, and does not start with a digit.
+- Only steps after it can use an output. When the step failed or was left out by its tags, a step
+  that needs the output fails; give a default, ``${{ steps.login.token || 'none' }}``, where it can do without.
 
 Secrets
 -------

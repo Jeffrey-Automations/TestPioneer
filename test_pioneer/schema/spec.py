@@ -111,7 +111,24 @@ STEP_FIELDS: Mapping[str, Mapping[str, object]] = MappingProxyType({
     "isolated": _flag("Run the runner as a sub-process, so that its exit status counts. "
                       "A step with a timeout always does."),
     "env": _variables("Environment variables of what this step starts, in addition to the workflow's env."),
+    "outputs": {
+        "type": "object",
+        "additionalProperties": {"$ref": "#/$defs/output"},
+        "description": "Values that later steps use as ${{ steps.STEP.OUTPUT }}, each with the file that holds it.",
+    },
+    "matrix": {
+        "type": "object",
+        "additionalProperties": {
+            "type": "array",
+            "minItems": 1,
+            "description": "The values of this variable.",
+        },
+        "description": "Runs the step once for each combination of these variables, which it sees as its env.",
+    },
 })
+
+# What one entry of ``outputs`` takes.
+OUTPUT_FIELDS: tuple[str, ...] = ("file", "key", "secret")
 
 # Keys every step reads, whatever its action.
 COMMON_FIELDS: Mapping[str, Mapping[str, object]] = MappingProxyType({
@@ -135,21 +152,23 @@ ACTIONS: tuple[ActionSpec, ...] = (
     ActionSpec(INCLUDE, _text("Workflow file whose steps take the place of this one, relative to the working "
                               "directory."), optional=("env",)),
     ActionSpec("run", _text("JSON action file to run, relative to the working directory."),
-               required=("with",), optional=("artifacts", "timeout", "isolated", "env")),
+               required=("with",), optional=("artifacts", "timeout", "isolated", "env", "outputs", "matrix")),
     ActionSpec("run_folder", _text("Folder whose *.json files are all run, in name order."),
-               required=("with",), optional=("artifacts", "timeout", "isolated", "env")),
+               required=("with",), optional=("artifacts", "timeout", "isolated", "env", "outputs", "matrix")),
     ActionSpec("open_url", _text("URL to open in the default browser."),
                optional=("url_open_method",)),
-    ActionSpec("download_file", _text("URL of the file to download."), required=("file_path",)),
-    ActionSpec("wait_for", {"$ref": "#/$defs/wait_for"}, optional=("timeout",)),
+    ActionSpec("download_file", _text("URL of the file to download."), required=("file_path",),
+               optional=("outputs", "matrix")),
+    ActionSpec("wait_for", {"$ref": "#/$defs/wait_for"}, optional=("timeout", "outputs", "matrix")),
     ActionSpec("wait", {"type": "integer", "minimum": 0, "description": "Seconds to wait."}),
     ActionSpec("open_program", _text("Program or command line to start. Close it by step name."),
                optional=("redirect_stdout", "redirect_stderr", "env")),
     ActionSpec("close_program", _text("Name of the open_program step whose program is closed.")),
     ActionSpec("unzip_zipfile",
                {"description": "Marks an unzip step. The archive is named by zip_file_path."},
-               required=("zip_file_path",), optional=("password", "extract_path")),
-    ActionSpec("parallel_run", {"$ref": "#/$defs/parallel_run"}, optional=("timeout", "env")),
+               required=("zip_file_path",), optional=("password", "extract_path", "outputs", "matrix")),
+    ActionSpec("parallel_run", {"$ref": "#/$defs/parallel_run"},
+               optional=("timeout", "env", "outputs", "matrix")),
 )
 
 ACTION_KEYS: tuple[str, ...] = tuple(action.key for action in ACTIONS)

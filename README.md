@@ -284,7 +284,7 @@ create_template_dir()
 
 ### Step types
 
-Every step has a `name` and one action key. Every step also takes `continue_on_error: true`, to go on when it fails, and `always_run: true`, to run after an earlier step failed or the workflow timed out. `retry: 2` tries a failed step again, twice at most; one that passes then is marked as flaky. `tags: [smoke]` labels a step for `run --tags` and `run --skip_tags`; a step without tags always runs.
+Every step has a `name` and one action key. Every step also takes `continue_on_error: true`, to go on when it fails, and `always_run: true`, to run after an earlier step failed or the workflow timed out. `retry: 2` tries a failed step again, twice at most; one that passes then is marked as flaky. On steps that run, fetch or wait for something, `matrix: {BROWSER: [chrome, firefox]}` runs the step once per value, and `outputs` hands values to later steps as `${{ steps.NAME.OUTPUT }}`. `tags: [smoke]` labels a step for `run --tags` and `run --skip_tags`; a step without tags always runs.
 
 | Action key | Other keys | What it does |
 |------------|------------|--------------|

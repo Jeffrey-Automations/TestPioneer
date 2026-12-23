@@ -12,11 +12,12 @@ from dataclasses import dataclass, field
 from test_pioneer.models.diagnostic import YamlPath, format_path
 from test_pioneer.schema.spec import ACTIONS
 from test_pioneer.utils.exception.exceptions import YamlException
-from test_pioneer.variables.expressions import SECRETS, VARIABLE_NAME, Reference, expand, has_expression
+from test_pioneer.variables.expressions import SECRETS, STEPS, VARIABLE_NAME, Reference, has_expression, split
+from test_pioneer.variables.outputs import LateText, join, output_names
 
 # Names, by which steps refer to each other and to the programs they open.
-# ``include`` and ``tags`` decide which steps there are, before a variable is looked up.
-LITERAL_KEYS: tuple[str, ...] = ("name", "close_program", "include", "tags")
+# ``include``, ``tags`` and ``matrix`` decide which steps there are, before a variable is looked up.
+LITERAL_KEYS: tuple[str, ...] = ("name", "close_program", "include", "tags", "matrix")
 # The steps that start something which can read an environment.
 ENV_ACTIONS: tuple[str, ...] = tuple(action.key for action in ACTIONS if "env" in action.fields)
 
@@ -32,7 +33,9 @@ def env_layers(step: Mapping[str, object]) -> tuple[object, ...]:
 
 
 def holds_expression(value: object) -> bool:
-    """True when a text, or a text in a list, holds an expression."""
+    """True when a text, or a text in a list or in a mapping of lists, holds an expression."""
+    if isinstance(value, dict):
+        return any(holds_expression(item) for item in value.values() if not isinstance(item, dict))
     return any(has_expression(item) for item in value) if isinstance(value, list) else has_expression(value)
 
 
@@ -60,38 +63,69 @@ def step_environment(step: Mapping[str, object]) -> dict[str, str]:
 
 @dataclass
 class ExpandedWorkflow:
-    """A workflow without expressions, and the secret values that were put into it."""
+    """A workflow with its variables filled in, and the secret values that were put into it.
+
+    What is left are the outputs of steps, which are not known before these have run: a text that
+    uses one is a ``LateText``.
+    """
 
     data: dict[str, object]
     secrets: list[str] = field(default_factory=list)
 
 
 class _Expander:
-    """Expands the texts below one node with one set of variables."""
+    """Expands the texts below one node with one set of variables.
 
-    def __init__(self, environ: Mapping[str, str], variables: Mapping[str, str], secrets: list[str]) -> None:
+    ``outputs`` holds the output names of the earlier steps; it is ``None`` outside a step.
+    """
+
+    def __init__(self, environ: Mapping[str, str], variables: Mapping[str, str | LateText], secrets: list[str],
+                 outputs: Mapping[str, frozenset[str]] | None = None) -> None:
         self._environ = environ
         self._variables = variables
         self._secrets = secrets
+        self._outputs = outputs
         # Aliased nodes are shared: each is expanded once, or nested aliases would grow without
         # bound, and one that contains itself would never end.
         self._done: dict[int, object] = {}
 
-    def _resolve(self, reference: Reference) -> str:
-        secret = reference.scope == SECRETS
-        value = (self._environ if secret else self._variables).get(variable_name(reference.name))
-        if value and secret:
-            self._secrets.append(value)
+    def _output(self, reference: Reference) -> str | LateText:
+        if self._outputs is None:
+            raise YamlException("the output of a step can only be used in a step")
+        step = str(reference.step)
+        if reference.name in self._outputs.get(step, ()):
+            return LateText((reference,))
+        if reference.default is not None:
+            return reference.default
+        if step not in self._outputs:
+            raise YamlException(f"no step before this one has the name {step!r}")
+        raise YamlException(f"step {step!r} declares no output {reference.name!r}")
+
+    def _resolve(self, part: str | Reference) -> str | LateText:
+        if isinstance(part, str):
+            return part
+        if part.scope == STEPS:
+            return self._output(part)
+        return self._variable(part)
+
+    def _variable(self, reference: Reference) -> str | LateText:
+        name = variable_name(reference.name)
+        if reference.scope == SECRETS:
+            value: str | LateText | None = self._environ.get(name)
+            if isinstance(value, str) and value:
+                self._secrets.append(value)
+        else:
+            value = self._variables.get(name)
         if not value and reference.default is not None:
             return reference.default
         if value is None:
             raise YamlException(f"the environment variable {reference.name} is not set")
         return value
 
-    def text(self, value: str, path: YamlPath) -> str:
-        """Expand one text; an error names where it is."""
+    def text(self, value: str, path: YamlPath) -> str | LateText:
+        """Expand one text; an error names where it is. What is inserted is not looked at again."""
         try:
-            return expand(value, self._resolve)
+            return join([self._resolve(part) for part in split(value)])
         except YamlException as error:
             raise YamlException(f"{format_path(path)}: {error}") from error
 
@@ -115,13 +149,13 @@ class _Expander:
             return items
         return node
 
-    def environment(self, block: object, path: YamlPath) -> dict[str, str]:
+    def environment(self, block: object, path: YamlPath) -> dict[str, str | LateText]:
         """Return an ``env`` mapping as texts."""
         if block is None:
             return {}
         if not isinstance(block, dict):
             raise YamlException(f"{format_path(path)} must be a mapping of names to values")
-        result: dict[str, str] = {}
+        result: dict[str, str | LateText] = {}
         for name, value in block.items():
             problem = env_problem(name, value)
             if problem is not None:
@@ -137,10 +171,12 @@ class _Workflow:
     def __init__(self, data: Mapping[str, object], environ: Mapping[str, str]) -> None:
         self.secrets: list[str] = []
         self._environ = {variable_name(name): value for name, value in environ.items()}
+        self._outputs: dict[str, frozenset[str]] = {}
         self.shared = self._expander({}).environment(data.get("env"), ("env",))
 
-    def _expander(self, added: Mapping[str, str]) -> _Expander:
-        return _Expander(self._environ, {**self._environ, **added}, self.secrets)
+    def _expander(self, added: Mapping[str, str | LateText],
+                  outputs: Mapping[str, frozenset[str]] | None = None) -> _Expander:
+        return _Expander(self._environ, {**self._environ, **added}, self.secrets, outputs)
 
     def fields(self, block: Mapping[str, object], path: YamlPath = ()) -> dict[str, object]:
         """Expand the values of a mapping that is not a step."""
@@ -153,8 +189,8 @@ class _Workflow:
             return step
         added = self.shared
         for layer in env_layers(step):
-            added = {**added, **self._expander(added).environment(layer, path + ("env",))}
-        expander = self._expander(added)
+            added = {**added, **self._expander(added, self._outputs).environment(layer, path + ("env",))}
+        expander = self._expander(added, self._outputs)
         result: dict[str, object] = {}
         for key, value in step.items():
             if key in LITERAL_KEYS and holds_expression(value):
@@ -163,8 +199,9 @@ class _Workflow:
                 result[key] = expander.value(value, path + (str(key),))
         if added and any(action in step for action in ENV_ACTIONS):
             result["env"] = added
-        if step.get("password"):
+        if isinstance(result.get("password"), str):
             self.secrets.append(str(result["password"]))
+        self._outputs[str(step.get("name"))] = output_names(step)
         return result
 
 
@@ -172,7 +209,8 @@ def expand_workflow(data: Mapping[str, object], environ: Mapping[str, str]) -> E
     """Return a copy of a parsed workflow with its variables filled in.
 
     A variable is looked up in the step's ``env``, the workflow's ``env`` and ``environ``, in that
-    order; a secret in ``environ`` only. Every step that starts a program or a runner gets both
+    order; a secret in ``environ`` only. The output of a step can be used in the steps after it.
+    Every step that starts a program or a runner gets both
     ``env`` mappings, combined, as its own. Raises ``YamlException`` for a variable that is not
     set. A part that does not have the expected shape is left for the executor to refuse.
     """

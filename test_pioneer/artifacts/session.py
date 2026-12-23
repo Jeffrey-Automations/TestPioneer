@@ -42,7 +42,7 @@ from test_pioneer.runner.failures import count_failures
 from test_pioneer.runner.registry import find_runner
 from test_pioneer.schema.spec import ACTION_KEYS
 from test_pioneer.utils.exception.exceptions import YamlException
-from test_pioneer.variables.secrets import MIN_LENGTH, active_mask, mask, mask_result
+from test_pioneer.variables.secrets import MIN_LENGTH, active_mask, add_secret, mask, mask_result
 
 _RUNNER_ACTIONS = ("run", "run_folder")
 
@@ -195,6 +195,7 @@ class RunSession:
         self.deadline: Deadline | None = None
         self._step: StepResult | None = None
         self._last_attempt: StepResult | None = None
+        self._late_secrets = False
         self._errors: list[str] = []
         self._programs_before = dict(process_manager_instance.process_dict)
         self._tokens: tuple[Token[RunSession | None], Token[Callable[[str, str], None] | None]] | None = None
@@ -207,9 +208,7 @@ class RunSession:
             self.deadline = Deadline.after(self._settings.timeout, "the workflow")
         self._tokens = (_CURRENT.set(self), set_step_log_sink(self.log))
         self.log("info", f"Run {self.result.run_id} started: {self.result.workflow or 'inline YAML'}")
-        secrets = active_mask()
-        if secrets is not None and secrets.incomplete:
-            self._warn(f"a secret, or a line of one, is shorter than {MIN_LENGTH} characters and is not masked")
+        self._check_mask()
 
     def __exit__(self, exc_type: object, error: BaseException | None, traceback: object) -> None:
         if isinstance(error, KeyboardInterrupt):
@@ -228,6 +227,18 @@ class RunSession:
 
     def _warn(self, message: str) -> None:
         self.result.warnings.append(message)
+
+    def _check_mask(self) -> None:
+        secrets = active_mask()
+        warning = f"a secret, or a line of one, is shorter than {MIN_LENGTH} characters and is not masked"
+        if secrets is not None and secrets.incomplete and warning not in self.result.warnings:
+            self._warn(warning)
+
+    def add_secret(self, secret: str) -> None:
+        """Mask a value that a step has just handed over, also in what the run has written so far."""
+        add_secret(secret)
+        self._late_secrets = True
+        self._check_mask()
 
     def _open_store(self) -> None:
         if self._store is None:
@@ -395,7 +406,7 @@ class RunSession:
         self._mask_files(directory, label)
 
     def _mask_files(self, directory: Path, label: str) -> None:
-        """Remove the secrets from what the runner wrote into its artifact directory."""
+        """Remove the secrets from the text files below a directory."""
         secrets = active_mask()
         if secrets is None:
             return
@@ -439,6 +450,8 @@ class RunSession:
         store = self._store
         if store is not None:
             self._stop_log(store)
+            if self._late_secrets:
+                self._mask_files(store.run_dir, "the run")
             self._settle_artifacts(store)
         mask_result(result)
         self._write_reports()

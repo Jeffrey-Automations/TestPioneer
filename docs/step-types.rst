@@ -438,6 +438,31 @@ raised once the ``always_run`` steps are done; with ``continue_on_error`` it is 
 A *test* that fails is different from a *step* that fails. A runner that ran to its end and
 reported failed tests makes the run ``failed``, but the steps after it run.
 
+Several Variants of a Step
+--------------------------
+
+``matrix`` runs a step once for each combination of the values it lists:
+
+.. code-block:: yaml
+
+   - name: web_test
+     run: tests/${{ env.BROWSER }}.json
+     with: web-runner
+     matrix:
+       BROWSER: [chrome, firefox]
+       WIDTH: [360, 1920]
+
+This makes four steps, ``web_test (chrome, 360)``, ``web_test (chrome, 1920)`` and so on, which run one
+after the other and are reported one by one. The variables of the matrix are environment variables
+of the step, as those of ``env`` are (:doc:`variables`): its texts, its ``env`` and the runner can use them.
+
+- ``run``, ``run_folder``, ``parallel_run``, ``download_file``, ``unzip_zipfile`` and ``wait_for`` steps can have a
+  matrix, with 256 combinations at most.
+- Every other setting of the step applies to each combination. As for any step, one that fails stops
+  the ones after it; ``continue_on_error: true`` lets the other combinations run.
+- The values are texts, numbers, ``true`` or ``false``, without expressions. A step with a matrix cannot have
+  ``outputs``.
+
 Trying Again
 ------------
 

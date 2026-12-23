@@ -22,6 +22,7 @@ from test_pioneer.process.process_manager import process_manager_instance
 from test_pioneer.utils.exception.exceptions import YamlException
 from test_pioneer.utils.package.check import is_installed, not_installed
 from test_pioneer.variables.expansion import expand_workflow
+from test_pioneer.variables.outputs import OutputError, StepOutputs, check_outputs
 from test_pioneer.variables.secrets import masked
 
 StepHandler = Callable[[Mapping[str, object], str, bool], bool]
@@ -124,6 +125,19 @@ def _dispatch_step(step: Mapping[str, object], name: str, enable_logging: bool) 
     return True
 
 
+def _run_with_outputs(step: Mapping[str, object], outputs: StepOutputs, enable_logging: bool) -> bool:
+    """Run a step with the outputs of the steps before it, then read its own."""
+    try:
+        filled = outputs.fill(step)
+        succeeded = _dispatch_step(filled, str(step.get("name")), enable_logging)
+        if succeeded:
+            outputs.read(filled)
+    except OutputError as error:
+        step_log_check(enable_logging=enable_logging, logger=test_pioneer_logger, level="error", message=str(error))
+        return False
+    return succeeded
+
+
 def _run_workflow(yaml_data: Mapping[str, object], enable_logging: bool, session: RunSession) -> None:
     try:
         steps = _extract_steps(yaml_data)
@@ -131,7 +145,9 @@ def _run_workflow(yaml_data: Mapping[str, object], enable_logging: bool, session
             session.fail()
             return
         check_flow_settings(steps)
-        StepFlow(session, lambda step: _dispatch_step(step, str(step.get("name")), enable_logging)).run(steps)
+        check_outputs(steps)
+        outputs = StepOutputs(time.time(), session.add_secret)
+        StepFlow(session, lambda step: _run_with_outputs(step, outputs, enable_logging)).run(steps)
     except Exception as error:
         step_log_check(
             enable_logging=enable_logging, logger=test_pioneer_logger, level="error",

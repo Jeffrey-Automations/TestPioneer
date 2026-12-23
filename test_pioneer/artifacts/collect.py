@@ -23,8 +23,14 @@ def as_patterns(value: object) -> tuple[str, ...]:
     return ()
 
 
-def _inside(path: Path, directory: Path) -> bool:
+def inside(path: Path, directory: Path) -> bool:
+    """Whether a resolved path is ``directory`` or below it."""
     return path == directory or directory in path.parents
+
+
+def changed_since(path: Path, since: float) -> bool:
+    """Whether a file was written after ``since``, as far as its file system can tell."""
+    return path.stat().st_mtime >= since - _MTIME_SLACK
 
 
 def pattern_refusal(pattern: str) -> str | None:
@@ -57,9 +63,9 @@ def _copy_new(base: Path, pattern: str, destination: Path, since: float) -> int:
     for source in _matching_files(base, pattern):
         resolved = source.resolve()
         # A link may point outside the working directory even though the pattern does not.
-        if not _inside(resolved, root) or _inside(resolved, run_dir):
+        if not inside(resolved, root) or inside(resolved, run_dir):
             continue
-        if source.stat().st_mtime < since - _MTIME_SLACK:
+        if not changed_since(source, since):
             continue
         target = destination / COLLECTED_DIR / source.relative_to(base)
         target.parent.mkdir(parents=True, exist_ok=True)

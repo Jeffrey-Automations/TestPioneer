@@ -14,7 +14,8 @@ from test_pioneer.schema import get_yaml_schema
 from test_pioneer.validation.yaml_loader import YamlDocument
 
 CONSTRAINT_KEYWORDS: frozenset[str] = frozenset({
-    "$ref", "type", "enum", "required", "properties", "items", "minItems", "minLength", "minimum",
+    "$ref", "type", "enum", "required", "properties", "additionalProperties", "items", "minItems", "minLength",
+    "minimum",
 })
 ANNOTATION_KEYWORDS: frozenset[str] = frozenset({
     "$schema", "$id", "$defs", "title", "description", "version",
@@ -119,10 +120,9 @@ class _SchemaChecker:  # pylint: disable=too-few-public-methods  # one entry poi
             if key not in value:
                 yield self._error("schema-required", f"missing required key '{key}'", path, on_key=True)
         properties = schema.get("properties")
-        if not isinstance(properties, dict):
-            return
+        known = properties if isinstance(properties, dict) else {}
         for key, item in value.items():
-            item_schema = properties.get(key)
+            item_schema = known.get(key, schema.get("additionalProperties"))
             if isinstance(key, str) and isinstance(item_schema, dict):
                 yield from self.check(item, item_schema, path + (key,))
 

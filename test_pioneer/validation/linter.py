@@ -11,6 +11,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from test_pioneer.artifacts.collect import pattern_refusal
+from test_pioneer.executor.matrix import matrix_problem
 from test_pioneer.logging.loggin_instance import test_pioneer_logger
 from test_pioneer.models.diagnostic import Diagnostic, Severity, YamlPath, format_path
 from test_pioneer.runner.registry import find_runner
@@ -27,9 +28,10 @@ from test_pioneer.schema.spec import (
 )
 from test_pioneer.utils.package.check import is_installed, not_installed
 from test_pioneer.validation.schema_validator import check_schema, suggestion
-from test_pioneer.validation.variable_rules import check_variables, env_names
+from test_pioneer.validation.variable_rules import check_variables, env_names, used_outputs
 from test_pioneer.validation.yaml_loader import YamlDocument, load_yaml
 from test_pioneer.variables.expressions import has_expression
+from test_pioneer.variables.outputs import output_names, outputs_problem
 
 STEPS_PATH: YamlPath = ("jobs", "steps")
 
@@ -77,6 +79,7 @@ class _Seen:
     files: set[Path] = field(default_factory=set)
     folders: list[Path] = field(default_factory=list)
     reported_runners: set[str] = field(default_factory=set)
+    outputs: dict[str, frozenset[str]] = field(default_factory=dict)
 
 
 class _Linter:  # pylint: disable=too-few-public-methods  # one entry point over shared state
@@ -147,6 +150,11 @@ class _Linter:  # pylint: disable=too-few-public-methods  # one entry point over
         if action is None:
             return
         self._check_fields(step, action)
+        self._check_used_outputs(step)
+        if "matrix" in action.fields:
+            self._check_matrix(step)
+        if "outputs" in action.fields:
+            self._check_outputs(step)
         rule = self._rules.get(action.key)
         if rule is not None:
             rule(step)
@@ -181,6 +189,26 @@ class _Linter:  # pylint: disable=too-few-public-methods  # one entry point over
             if name in step.data and name not in action.fields:
                 self._warning("unused-field", f"'{name}' has no effect on a '{action.key}' step",
                               step.at(name), on_key=True)
+
+    def _check_matrix(self, step: _Step) -> None:
+        problem = matrix_problem(step.data) if isinstance(step.data.get("matrix"), dict) else None
+        if problem is not None:
+            self._error("invalid-matrix", problem, step.at("matrix"), on_key=True)
+
+    def _check_outputs(self, step: _Step) -> None:
+        block = step.data.get("outputs")
+        for name, spec in block.items() if isinstance(block, dict) else ():
+            problem = outputs_problem(step.data.get("name"), name, spec) if isinstance(spec, dict) else None
+            if problem is not None:
+                self._error("invalid-output", problem, step.at("outputs", str(name)), on_key=True)
+        self._seen.outputs[str(step.data.get("name"))] = output_names(step.data)
+
+    def _check_used_outputs(self, step: _Step) -> None:
+        """Warn about an output that no earlier step declares; a file that includes this one may have it."""
+        for path, used in used_outputs(step.data, step.path):
+            if used.default is None and used.name not in self._seen.outputs.get(str(used.step), ()):
+                self._warning("undefined-output", f"no step before this one is named '{used.step}' and has the output "
+                              f"'{used.name}'; the workflow does not start without it", path)
 
     def _lint_include(self, step: _Step) -> None:
         """Check the included file as part of this workflow and report its problems at the step."""
