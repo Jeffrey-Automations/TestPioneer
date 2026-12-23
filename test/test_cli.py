@@ -9,7 +9,8 @@ from unittest.mock import patch
 import pytest
 
 from test_pioneer import get_yaml_schema
-from test_pioneer.cli import main
+from test_pioneer.cli import _step_problem, main
+from test_pioneer.models.result import Status, StepResult
 from test_pioneer.schema import SCHEMA_VERSION
 from test_pioneer.utils.exception.exceptions import ExecutorException
 
@@ -176,6 +177,25 @@ class TestRunCommand:
         assert capsys.readouterr().out.splitlines()[0] == (
             f"Run r1 failed: 0 runner execution(s); artifacts: {expected}")
         assert (expected / "testpioneer" / "manifest.json").is_file()
+
+    def test_a_step_that_did_not_pass_is_named_with_the_reason(self, tmp_path, capsys):
+        script = _write(tmp_path, "a.json", "[]")
+        workflow = (f"jobs:\n  steps:\n    - name: api\n      run: '{script}'\n      with: api-runner\n"
+                    "    - {name: after, wait: 0}\n")
+
+        with patch.dict(sys.modules, {"je_api_testka": None}):
+            assert main(["run", "--report_formats", "none", _write(tmp_path, "bad.yml", workflow)]) == 1
+
+        _, *problems = capsys.readouterr().out.splitlines()
+        assert len(problems) == 1
+        assert problems[0].startswith("  api error: ")
+        assert problems[0].endswith("Install it with: pip install test_pioneer[api]")
+
+    def test_only_the_first_line_of_a_reason_is_shown(self):
+        step = StepResult("load", "run", Status.FAILED, message="exit code 1\nTraceback")
+        silent = StepResult("load", "run", Status.FAILED)
+
+        assert (_step_problem(step), _step_problem(silent)) == ("  load failed: exit code 1", "  load failed")
 
     def test_report_options_are_passed_on(self, tmp_path, capsys):
         path = _write(tmp_path, "ok.yml", RUNNABLE)

@@ -85,6 +85,9 @@ run
 An option takes precedence over the key of the same name in the workflow. Programs that the workflow
 opened and did not close are closed when it ends.
 
+At the end the command prints the result of the run, each step that did not pass with the reason, and
+where the reports are.
+
 Several Workflows
 ^^^^^^^^^^^^^^^^^
 

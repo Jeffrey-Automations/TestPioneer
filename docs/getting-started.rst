@@ -135,6 +135,7 @@ The output of the runners is followed by a summary:
 .. code-block:: text
 
    Run 20261223T093219Z-8afa51e3 failed: 3 runner execution(s) (2 passed, 1 failed); artifacts: artifacts/20261223T093219Z-8afa51e3; 94 recorded test(s), 1 not passed
+     api_and_load failed: Runner api-runner (tests/api_pages.json) failed: exit code 1
    Report: report/testpioneer-report.json
    Report: report/testpioneer-report.html
 
