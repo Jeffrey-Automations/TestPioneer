@@ -187,6 +187,7 @@ select_with_runner → _build_runner_dict (sets LOCUST_SKIP_MONKEY_PATCH=1, then
   → JSON file resolved against cwd → json.loads
   → in_process_runner: TEST_PIONEER_RUN_ID / TEST_PIONEER_ARTIFACT_DIR set for the call,
     sys.stdout / sys.stderr copied to stdout.log / stderr.log → runner(file_content)
+  → count_failures(runner) (`runner/failures.py`): a failed action makes the execution `failed`
 ```
 
 **`parallel_run` step (subprocess)**
@@ -280,8 +281,13 @@ the step and the run `failed`.
   `--execute_file` exits non-zero when an action failed. First released in je_web_runner 0.0.94,
   je_api_testka 0.0.148, je_load_density 0.0.79, automation_file 0.0.54 (exit status only, it
   writes no report) and je_auto_control 0.0.229. These are the dependency floors in
-  `pyproject.toml` and `dev.toml`; do not lower them. An in-process call (`run`, `run_folder`) has
-  no exit status, so a failed action is seen there only through the runner's report.
+  `pyproject.toml` and `dev.toml`; do not lower them.
+- **Failure counters of the runner packages**, read by `runner/failures.py` for an in-process call,
+  which has no exit status: `executor.settings.reporter.on_failure` (`je_web_runner`, `je_load_density`,
+  `je_api_testka`; it belongs to `je_action_core`), `test_record_instance.error_record_list`
+  (`je_api_testka`), `executor.failure_count` (`automation_file`) and
+  `utils.executor.action_executor.recorded_failures()` (`je_auto_control`). `test_runner_failures.py`
+  checks the installed ones; the one of `je_auto_control` is only checked with a stand-in.
 - **Runner plugins**, offered to any package: the entry-point group `test_pioneer.runners`, the
   `RunnerAdapter` protocol, `ModuleRunner(name, package, optional=False, report=None)` and
   `ReportReader` / `ParsedReport` / `RecordPairReader` (`docs/runners.rst`). Renaming one breaks

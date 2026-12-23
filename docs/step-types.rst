@@ -468,9 +468,9 @@ together:
 Isolated Runners
 ----------------
 
-A ``run`` or ``run_folder`` step normally calls its runner inside the TestPioneer process. Such a
-call cannot be stopped, and it has no exit status, so a failed action is only noticed through the
-runner's report. With ``isolated: true`` the runner is a sub-process, as in ``parallel_run``:
+A ``run`` or ``run_folder`` step normally calls its runner inside the TestPioneer process, so the
+steps of a workflow share what the runner keeps, such as a browser that is open. Such a call
+cannot be stopped. With ``isolated: true`` the runner is a sub-process, as in ``parallel_run``:
 
 .. code-block:: yaml
 
@@ -479,9 +479,9 @@ runner's report. With ``isolated: true`` the runner is a sub-process, as in ``pa
      with: file-runner
      isolated: true
 
-A failed action then fails the step without a report, which matters most for ``file-runner``: it
-writes none. The scripts of a ``run_folder`` step run one after another, each as a runner execution
-of its own. A step with a time limit, its own or the workflow's, always runs this way. Starting a
+A failed action makes the runner execution and the run ``failed`` either way. The scripts of an
+isolated ``run_folder`` step run one after another, each as a runner execution of its own; called
+inside the process, the folder is one execution. A step with a time limit, its own or the workflow's, always runs this way. Starting a
 process for each script takes longer than calling the runner.
 
 Tags

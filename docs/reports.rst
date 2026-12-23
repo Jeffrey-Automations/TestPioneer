@@ -146,10 +146,11 @@ The parameters of web and GUI actions are left out of the test name, because the
 that was typed, such as a password. The value of a secret that the workflow uses is masked everywhere
 in the report (:doc:`variables`).
 
-This is how a failed action of a ``run`` or ``run_folder`` step is noticed: a runner called inside the
-TestPioneer process raises nothing when an action of a script fails; the failure is only in its
-report. A sub-process also reports it with its exit status. A runner execution whose report holds a failed test is ``failed``, with the message ``1 of 3 recorded test(s) failed``,
-and so are its step and the run.
+A script whose action fails makes its runner execution ``failed`` without a report too: with the exit
+status of a sub-process, or with the message ``1 action(s) failed`` for a ``run`` or ``run_folder`` step
+that calls the runner inside the TestPioneer process. A runner execution whose report holds a
+failed test is ``failed`` as well, with the message ``1 of 3 recorded test(s) failed``, and so are its
+step and the run.
 
 A report that is not valid JSON, does not have the expected layout, or is larger than 50 MB is
 not read. The runner keeps the status it had, a warning is added, and the file stays in the

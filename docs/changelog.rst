@@ -4,6 +4,8 @@ Changelog
 Unreleased
 ----------
 
+- A failed action of a ``run`` or ``run_folder`` step fails the run. It used to be noticed only when the
+  script wrote a report (:doc:`migration`)
 - Time limits: ``timeout`` for a step and for the whole workflow (:doc:`step-types`)
 - ``wait_for`` waits until a URL, a port or a file is ready
 - ``continue_on_error`` and ``always_run`` decide what a failed step does to the ones after it

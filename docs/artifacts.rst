@@ -246,11 +246,10 @@ the tests. It prints one line, for example::
 
 .. note::
 
-   A runner started as a sub-process exits with a non-zero status when an action of its script
-   fails, so ``parallel_run`` notices it without a report. A ``run`` or ``run_folder`` step calls
-   the runner inside the TestPioneer process, where there is no exit status: there a failed action
-   is found in the runner's own report, so have the script write one (:doc:`reports`), or run the
-   step as a sub-process with ``isolated: true`` (:doc:`step-types`).
+   A failed action fails the run, with or without a report. A runner started as a sub-process
+   exits with a non-zero status. For a ``run`` or ``run_folder`` step, which calls the runner
+   inside the TestPioneer process, the failures are counted where the runner's own command line
+   counts them. The runner's report adds which test failed (:doc:`reports`).
 
 Compatibility
 -------------

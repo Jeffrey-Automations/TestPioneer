@@ -38,6 +38,7 @@ from test_pioneer.process.process_manager import process_manager_instance
 from test_pioneer.report.formats import DEFAULT_REPORT_FORMATS, DEFAULT_REPORT_PATH, REPORT_FORMATS
 from test_pioneer.report.repeats import in_process_records
 from test_pioneer.report.service import write_reports
+from test_pioneer.runner.failures import count_failures
 from test_pioneer.runner.registry import find_runner
 from test_pioneer.schema.spec import ACTION_KEYS
 from test_pioneer.utils.exception.exceptions import YamlException
@@ -495,7 +496,8 @@ def in_process_runner(runner: str, script: str, artifacts: object = None,
 
     The runner sees ``TEST_PIONEER_RUN_ID`` and ``TEST_PIONEER_ARTIFACT_DIR`` while it runs.
     ``artifacts`` is the step's ``artifacts`` value and ``environment`` the variables of its
-    ``env``. Outside ``execute_yaml`` only these are set.
+    ``env``. Outside ``execute_yaml`` only these are set. A failed action of the script makes the
+    execution ``failed``, as the exit status of a sub-process does.
     """
     session = current_session()
     if session is None:
@@ -506,14 +508,18 @@ def in_process_runner(runner: str, script: str, artifacts: object = None,
     invocation.in_process = True
     status, message = Status.PASSED, None
     try:
-        with _environment({**(environment or {}), **invocation.environment}), tee_output(invocation.directory):
+        with _environment({**(environment or {}), **invocation.environment}), \
+                tee_output(invocation.directory), count_failures(runner) as failures:
             yield
+            failed = failures()
+        if failed:
+            status, message = Status.FAILED, f"{failed} action(s) failed"
     except KeyboardInterrupt:
         status = Status.CANCELLED
         raise
     except Exception as error:
-        # The runners report a failed action in their own records, not by raising, so an
-        # exception here means the call could not be completed.
+        # A failed action is counted, not raised, so an exception here means that the call
+        # could not be completed.
         status, message = Status.ERROR, repr(error)
         raise
     finally:

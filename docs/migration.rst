@@ -73,6 +73,10 @@ What Behaves Differently
 After 0.1.43
 ^^^^^^^^^^^^
 
+- **A failed action fails the run.** A ``run`` or ``run_folder`` step whose script had a failed action, but
+  wrote no report, used to be ``passed``. Its runner execution is now ``failed``, and so are the step,
+  the run and the exit status of ``python -m test_pioneer run``. The steps after it still run, and
+  ``-e`` still exits with status 0. A workflow that starts to fail here was failing before.
 - **Closing a program that is not open fails.** A ``close_program`` step whose name matches no open
   program used to be reported as passed. It now fails, and like any failed step it stops the run.
 - **Output of** ``open_program`` **that is not redirected is discarded.** It used to go to a pipe that
@@ -98,7 +102,8 @@ Recommended Steps
    :doc:`validation`.
 2. In CI, validate first, then replace ``-e`` with ``run`` so that a failed run fails the job.
 3. End each runner script with its report action and name the files in the step's
-   ``artifacts:``. This is what lets a failed action fail the run. See :doc:`reports`.
+   ``artifacts:``. A failed action fails the run without it; the report says which test it was.
+   See :doc:`reports`.
 4. Upload ``report/`` and ``artifacts/`` from CI, whether the job passed or not.
 
 :doc:`getting-started` shows all four in one example.
