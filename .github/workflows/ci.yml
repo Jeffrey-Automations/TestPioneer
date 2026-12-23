@@ -57,11 +57,10 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install the engine only
+      # The package itself runs from the checkout.
+      - name: Install what the engine needs
         run: |
-          python -m pip install --upgrade pip
-          pip install psutil pyyaml
-          pip install --no-deps -e .
+          python -m pip install --require-hashes --only-binary :all: -r .github/requirements/engine.txt
 
       - name: Validate a workflow and run one that needs no runner
         run: |

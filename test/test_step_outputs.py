@@ -175,8 +175,10 @@ class TestRefusedBeforeAnythingRuns:
         ([lambda: _step("login", outputs=["a"])], "must be a mapping"),
     ])
     def test_the_workflow_does_not_start(self, steps, message):
+        written = [step() for step in steps]
+
         with pytest.raises(YamlException, match=message):
-            _run(*[step() for step in steps])
+            _run(*written)
         assert not Path("session.json").exists()
 
     def test_the_env_of_the_workflow_cannot_use_an_output(self):

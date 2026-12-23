@@ -132,7 +132,9 @@ def _expanded(paths: Sequence[str]) -> list[str]:
     """Replace patterns such as ``tests/*.yaml`` by the files they match, as not every shell does it."""
     files: list[str] = []
     for path in paths:
-        matches = sorted(glob.glob(path)) if glob.has_magic(path) and not Path(path).exists() else []
+        # The user names the files to run; only their names are read here.
+        is_pattern = glob.has_magic(path) and not Path(path).exists()
+        matches = sorted(glob.glob(path)) if is_pattern else []  # NOSONAR
         files += matches or [path]
     return files
 
@@ -237,7 +239,8 @@ def _run_files(paths: Sequence[str], options: RunOptions) -> int:
     for number, (path, name) in enumerate(zip(paths, _folder_names(paths), strict=True), start=1):
         print(f"== {path}")
         try:
-            passed += _run_file(path, replace(options, run_id=f"{run_id}-{number}", report_folder=name))
+            file_options: RunOptions = replace(options, run_id=f"{run_id}-{number}", report_folder=name)
+            passed += _run_file(path, file_options)
         except Exception as error:  # noqa: BLE001  # pylint: disable=broad-exception-caught  # the next one runs
             print(f"error: {path}: {error!r}", file=sys.stderr)
     print(f"{passed} of {len(paths)} workflow(s) passed")
