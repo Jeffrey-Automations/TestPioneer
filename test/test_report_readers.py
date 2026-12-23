@@ -41,10 +41,17 @@ class TestRunnerFormats:
         _report(tmp_path, "api", API_SUCCESS, API_FAILURE)
         parsed = API_REPORT.read(tmp_path)
         assert parsed.cases == [
-            CaseResult("post http://localhost/login", Status.FAILED, "APIAssertException('status_code 500 != 200')"),
+            CaseResult("POST http://localhost/login", Status.FAILED, "APIAssertException('status_code 500 != 200')"),
             CaseResult("GET http://localhost/users", Status.PASSED),
         ]
         assert parsed.source == tmp_path / "api_failure.json"
+
+    def test_a_request_has_one_name_whether_it_passed_or_failed(self, tmp_path):
+        """The runner records the method it sent for the one and the script's own text for the other."""
+        _report(tmp_path, "api",
+                {"Success_Test1": {"request_method": "GET", "request_url": "http://localhost/users"}},
+                {"Failure_Test1": {"http_method": "get", "test_url": "http://localhost/users", "error": "status 500"}})
+        assert {case.name for case in API_REPORT.read(tmp_path).cases} == {"GET http://localhost/users"}
 
     def test_web_and_gui_report_leaves_the_parameters_out(self, tmp_path):
         _report(tmp_path, "web", WEB_SUCCESS, WEB_FAILURE)

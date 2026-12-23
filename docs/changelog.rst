@@ -20,6 +20,8 @@ Unreleased
   running them (:doc:`getting-started`)
 - ``python -m test_pioneer compare`` shows new failures, flaky tests and slower steps since the runs before
   (:doc:`reports`)
+- An API test has the same name in the report whether it passed or failed: ``GET http://...``. A failed one
+  used to have the method as the script writes it, such as ``get``
 - A GitHub Action and a pre-commit hook (:doc:`getting-started`)
 - File arguments of the command line can be patterns such as ``tests/*.yaml`` on every system
 - ``python -m test_pioneer init`` creates the starter project

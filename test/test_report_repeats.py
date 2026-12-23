@@ -110,7 +110,7 @@ def test_two_in_process_steps_of_one_runner_each_count_their_own_records():
     with patch(SELECT, return_value=(True, _accumulating_runner())):
         result = execute_yaml(TWO_STEPS, "String")
     first, second = result.runners
-    assert _names(first.cases) == [("get http://localhost/broken", "failed"), ("GET http://localhost/first", "passed")]
+    assert _names(first.cases) == [("GET http://localhost/broken", "failed"), ("GET http://localhost/first", "passed")]
     assert _names(second.cases) == [("GET http://localhost/second", "passed")]
     assert (first.status, second.status) == (Status.FAILED, Status.PASSED)
     assert [step.status for step in result.steps] == [Status.FAILED, Status.PASSED]

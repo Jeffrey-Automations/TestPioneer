@@ -196,7 +196,7 @@ of each runner execution in ``cases``:
             "kind": "report", "size": 412}
          ],
          "cases": [
-           {"name": "post http://localhost:8080/login", "status": "failed",
+           {"name": "POST http://localhost:8080/login", "status": "failed",
             "message": "HTTPError('500 Server Error')"},
            {"name": "GET http://localhost:8080/users", "status": "passed", "message": null}
          ]
