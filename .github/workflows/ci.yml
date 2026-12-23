@@ -167,11 +167,9 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
 
-      # jsonschema is the reference validator that the built-in schema validator is compared with.
       - name: Install dependencies
         run: |
-          python -m pip install --upgrade pip wheel
-          pip install pytest jsonschema
+          python -m pip install --require-hashes --only-binary :all: -r .github/requirements/test.txt
           pip install -e ".[all]"  # NOSONAR  # the newest runners on purpose; no secret reaches this job
 
       - name: Validate the bundled workflows
@@ -216,7 +214,6 @@ jobs:
 
       - name: Install dependencies
         run: |
-          python -m pip install --upgrade pip wheel
           pip install -e ".[all]"  # NOSONAR  # the newest runners on purpose; no secret reaches this job
 
       - name: Test run yaml that execute multi script
