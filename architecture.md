@@ -101,7 +101,7 @@ that result, and one consolidated report (JSON, HTML, optional JUnit XML and Mar
   - the same contract is published as a JSON Schema, `schema/testpioneer.schema.json`.
 - **PyPI packages**: `test_pioneer` (stable) and `test_pioneer_dev` (dev channel), both published by CI.
   - Stable: a push to `main` runs `publish.yml`, which bumps `pyproject.toml`, tags and uploads.
-  - Dev: the `publish-dev` job of `ci.yml` runs after `lint`, `engine`, `unit-test` and `integration-test` on a push
+  - Dev: the `publish-dev` job of `ci.yml` runs after `lint`, `engine`, `action`, `unit-test` and `integration-test` on a push
     to `dev` (never on `main`, a pull request or the schedule). It builds from `dev.toml` and uploads
     when the commit is still the tip of `dev` and the wheel differs from the newest published one.
     `scripts/dev_release.py` takes the version from PyPI (newest release plus one patch), so nothing
@@ -309,6 +309,9 @@ the step and the run `failed`.
   name to its record key; a changed layout makes the report unreadable, which is a warning.
   A relative path a script gives is below `TEST_PIONEER_ARTIFACT_DIR`, or below the working
   directory when a runner is used without TestPioneer.
+- **Offered to the CI of other repositories**: `action.yml` (inputs `workflows`, `extras`, `validate`,
+  `report_path`, `args`; it installs the package from its own checkout, so a tag of this repository is a
+  version of the action) and `.pre-commit-hooks.yaml` (hook `testpioneer-validate`).
 - **Run result contract**, offered to CI and UIs:
   - `<artifacts_path>/<run-id>/testpioneer/manifest.json` and the return value of
     `execute_yaml`: `RunResult.to_dict()` with `format_version` (`RESULT_FORMAT_VERSION`),

@@ -1,0 +1,70 @@
+name: TestPioneer
+description: Validate TestPioneer workflows, run them and show the result on the page of the job
+branding:
+  icon: check-circle
+  color: blue
+
+inputs:
+  workflows:
+    description: Workflow files or patterns such as tests/*.yaml, one per line, relative to the working directory
+    required: true
+  extras:
+    description: Runners to install, such as web,api. See the extras of test_pioneer; all has every one but gui
+    default: all
+  validate:
+    description: Check the workflows before running them; a problem stops the action
+    default: "true"
+  report_path:
+    description: Directory of the reports
+    default: report
+  args:
+    description: More arguments for "python -m test_pioneer run", separated by spaces, such as --tags smoke
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    # Installed from the action itself, so the version is the one of the tag or commit in "uses".
+    - name: Install TestPioneer
+      shell: bash
+      env:
+        EXTRAS: ${{ inputs.extras }}
+      run: python -m pip install --disable-pip-version-check "${GITHUB_ACTION_PATH}${EXTRAS:+[$EXTRAS]}"
+
+    # Inputs reach the scripts as environment variables only: in the script text they could run code.
+    - name: Validate the workflows
+      if: inputs.validate == 'true'
+      shell: bash
+      env:
+        WORKFLOWS: ${{ inputs.workflows }}
+      run: |
+        files=()
+        while IFS= read -r line; do
+          if [ -n "$line" ]; then files+=("$line"); fi
+        done <<< "$WORKFLOWS"
+        python -m test_pioneer validate "${files[@]}"
+
+    - name: Run the workflows
+      shell: bash
+      env:
+        WORKFLOWS: ${{ inputs.workflows }}
+        REPORT_PATH: ${{ inputs.report_path }}
+        ARGS: ${{ inputs.args }}
+      run: |
+        files=()
+        while IFS= read -r line; do
+          if [ -n "$line" ]; then files+=("$line"); fi
+        done <<< "$WORKFLOWS"
+        read -r -a more <<< "$ARGS"
+        python -m test_pioneer run --report_path "$REPORT_PATH" --report_formats json,html,junit,markdown \
+          "${more[@]}" "${files[@]}"
+
+    - name: Show the summary
+      if: always()
+      shell: bash
+      env:
+        REPORT_PATH: ${{ inputs.report_path }}
+      run: |
+        if [ -d "$REPORT_PATH" ]; then
+          find "$REPORT_PATH" -name testpioneer-summary.md -exec cat {} + >> "$GITHUB_STEP_SUMMARY"
+        fi

@@ -69,6 +69,54 @@ jobs:
           printf 'jobs:\n  steps:\n    - name: pause\n      wait: 1\n' > engine.yml
           python -m test_pioneer run engine.yml
 
+  action:
+    # What other repositories use from this one besides the package.
+    name: GitHub Action and pre-commit hook
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Write a workflow that passes and one that does not
+        run: |
+          mkdir flows
+          printf 'jobs:\n  steps:\n    - name: pause\n      wait: 1\n' > flows/good.yml
+          printf 'jobs:\n  steps:\n    - name: absent\n      wait_for: {file: absent}\n      timeout: 1\n' > bad.yml
+
+      - name: Run the first one through the action
+        uses: ./
+        with:
+          workflows: flows/*.yml
+          extras: file
+
+      - name: Run the second one through the action
+        id: failing
+        continue-on-error: true
+        uses: ./
+        with:
+          workflows: bad.yml
+          extras: file
+          report_path: report-bad
+
+      - name: Check that only the second one failed and that both were reported
+        env:
+          OUTCOME: ${{ steps.failing.outcome }}
+        run: |
+          test "$OUTCOME" = failure
+          test -f report/testpioneer-summary.md
+          test -f report-bad/testpioneer-summary.md
+
+      - name: Check a workflow with the pre-commit hook
+        run: pipx run --spec pre-commit==4.7.0 pre-commit try-repo . testpioneer-validate --files flows/good.yml
+
   unit-test:
     # Every Python version on Windows; the oldest and the newest on Linux, the newest on macOS.
     name: Unit Tests (Python ${{ matrix.python-version }}${{ matrix.system }})
@@ -181,7 +229,7 @@ jobs:
     # scripts/dev_release.py picks the version from PyPI, so nothing is committed back.
     # This workflow also runs for main; the condition below keeps this job off it.
     name: Publish test_pioneer_dev to PyPI
-    needs: [lint, engine, unit-test, integration-test]
+    needs: [lint, engine, action, unit-test, integration-test]
     if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
     runs-on: ubuntu-latest
     timeout-minutes: 15  # about 3x the slowest recent run, at least 15

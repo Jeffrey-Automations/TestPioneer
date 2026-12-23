@@ -20,6 +20,7 @@ Unreleased
   running them (:doc:`getting-started`)
 - ``python -m test_pioneer compare`` shows new failures, flaky tests and slower steps since the runs before
   (:doc:`reports`)
+- A GitHub Action and a pre-commit hook (:doc:`getting-started`)
 - File arguments of the command line can be patterns such as ``tests/*.yaml`` on every system
 - ``python -m test_pioneer init`` creates the starter project
 - ``isolated: true`` runs the runner of a ``run`` or ``run_folder`` step as a sub-process, so its

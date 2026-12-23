@@ -322,6 +322,33 @@ One command can run several workflows, one after the other:
 - ``--dry_run`` shows the steps after ``include``, ``tags`` and ``matrix`` are applied, with expressions as they
   are written: it needs no variable and shows no value.
 
+With the GitHub Action of this repository, three steps are enough. It installs TestPioneer, validates
+the workflows, runs them and shows the summary on the page of the job:
+
+.. code-block:: yaml
+
+   steps:
+     - uses: actions/checkout@v7
+     - uses: actions/setup-python@v7
+       with:
+         python-version: "3.12"
+     - uses: Integration-Automation/TestPioneer@main    # better: a tag or a commit
+       with:
+         workflows: tests/*.yaml
+         extras: web,api
+         args: --tags smoke
+
+To check workflows before each commit with `pre-commit <https://pre-commit.com>`_:
+
+.. code-block:: yaml
+
+   repos:
+     - repo: https://github.com/Integration-Automation/TestPioneer
+       rev: main                                        # better: a tag or a commit
+       hooks:
+         - id: testpioneer-validate
+           files: ^tests/.*\.yaml$                      # which files are workflows
+
 9. Troubleshooting
 ^^^^^^^^^^^^^^^^^^
 

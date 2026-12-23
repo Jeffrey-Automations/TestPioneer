@@ -312,7 +312,7 @@ What the first round left open, in the order it is built. `progress.md` has the 
 
 ### Phase 10 — CI ecosystem
 
-- [ ] A GitHub Action and a pre-commit hook for `validate`.
+- [x] A GitHub Action and a pre-commit hook for `validate`.
 
 Not planned: a GUI of its own, distributed scheduling, a language for conditions.
 

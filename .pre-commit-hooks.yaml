@@ -1,0 +1,6 @@
+- id: testpioneer-validate
+  name: Validate TestPioneer workflows
+  description: Checks workflow files against the schema and the lint rules, without running them. Set "files" to yours.
+  entry: python -m test_pioneer validate
+  language: python
+  types: [yaml]
