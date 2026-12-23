@@ -65,7 +65,7 @@ jobs:
         run: sphinx-build -b dummy -W --keep-going -n -q docs "$RUNNER_TEMP/docs"
 
   engine:
-    # What version 1.0 installs without extras: the runner packages must not be needed to check a workflow.
+    # What an installation without extras has: the runner packages must not be needed to check a workflow.
     name: Engine without the runners
     runs-on: ubuntu-latest
     timeout-minutes: 15  # about 3x the slowest recent run, at least 15

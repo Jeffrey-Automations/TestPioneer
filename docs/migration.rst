@@ -14,8 +14,33 @@ In Short
 4. Add ``/report/`` and ``/artifacts/`` to ``.gitignore``.
 5. End each script with its report action, so that the report names the tests (:doc:`reports`).
 
-From 0.1.43 to the Next Version
--------------------------------
+From 0.1.44 to 1.0
+------------------
+
+**A plain installation brings no runner.** ``pip install test_pioneer`` used to install the API, web, load
+and file runners, and ``test_pioneer[gui]`` brought them along too. Name what you use:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 40 60
+
+   * - Installed until now
+     - The same from 1.0 on
+   * - ``test_pioneer``
+     - ``test_pioneer[all]``
+   * - ``test_pioneer[gui]``
+     - ``test_pioneer[all,gui]``
+   * - ``test_pioneer[all]``, or single extras
+     - No change, but only the named runners are installed
+
+Change this wherever a new environment is made: requirements files, CI jobs, Dockerfiles. An environment
+that is only upgraded keeps its runners, because pip does not remove them, so a missing extra shows up
+later, in the next new one. ``validate`` then warns about ``runner-not-installed``.
+
+Nothing else changes: workflows, reports, the command line and the Python API are those of 0.1.44.
+
+From 0.1.43 to 0.1.44
+---------------------
 
 A run that used to pass can fail now
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -51,8 +76,7 @@ Text and keys that have a meaning now
 Installation
 ^^^^^^^^^^^^
 
-- **From version 1.0 on, a plain installation will bring no runner.** Nothing changes yet. Install
-  ``test_pioneer[all]``, or the extras you use, at any time before that.
+- **There is one extra per runner.** A plain installation still brings the runners, until 1.0.
 - **The runner packages have a minimum version** (:ref:`runner-contract`): the first releases that exit with a
   non-zero status when an action fails.
 
