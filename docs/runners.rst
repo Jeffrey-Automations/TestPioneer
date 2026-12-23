@@ -15,19 +15,19 @@ Available Runners
      - Package
      - Description
    * - ``gui-runner``
-     - `AutoControlGUI <https://github.com/Integration-Automation/AutoControlGUI>`_
+     - `AutoControlGUI <https://github.com/Jeffrey-Automations/AutoControlGUI>`_
      - Desktop GUI automation. Requires ``test_pioneer[gui]`` extras.
    * - ``web-runner``
-     - `WebRunner <https://github.com/Integration-Automation/WebRunner>`_
+     - `WebRunner <https://github.com/Jeffrey-Automations/WebRunner>`_
      - Web browser automation using Selenium-based workflows.
    * - ``api-runner``
-     - `APITestka <https://github.com/Integration-Automation/APITestka>`_
+     - `APITestka <https://github.com/Jeffrey-Automations/APITestka>`_
      - REST API testing with JSON-defined request sequences.
    * - ``load-runner``
-     - `LoadDensity <https://github.com/Integration-Automation/LoadDensity>`_
+     - `LoadDensity <https://github.com/Jeffrey-Automations/LoadDensity>`_
      - Load and stress testing.
    * - ``file-runner``
-     - `FileAutomation <https://github.com/Integration-Automation/FileAutomation>`_
+     - `FileAutomation <https://github.com/Jeffrey-Automations/FileAutomation>`_
      - File, archive and cloud-storage actions (``FA_*`` commands).
 
 Usage

@@ -1,6 +1,5 @@
 # TestPioneer
 
-[![Documentation Status](https://readthedocs.org/projects/testpioneer/badge/?version=latest)](https://testpioneer.readthedocs.io/en/latest/?badge=latest)
 [![CI](https://github.com/Jeffrey-Automations/TestPioneer/actions/workflows/ci.yml/badge.svg)](https://github.com/Jeffrey-Automations/TestPioneer/actions/workflows/ci.yml)
 [![PyPI](https://img.shields.io/pypi/v/test_pioneer)](https://pypi.org/project/test_pioneer/)
 [![Python](https://img.shields.io/pypi/pyversions/test_pioneer)](https://pypi.org/project/test_pioneer/)
@@ -53,17 +52,15 @@ my_project/
 │   ├── api_smoke.json     # API Runner 脚本
 │   ├── api_pages.json     # API Runner 脚本
 │   └── load_home.json     # 负载 Runner 脚本
-├── site/
-│   └── index.html         # 示例所提供并测试的页面
-└── reports/               # Runner 把报告写在这里
+└── site/
+    └── index.html         # 示例所提供并测试的页面
 ```
 
-创建这些文件夹与页面。Runner 不会自己创建 `reports/`。
+创建这些文件夹与页面。
 
 ```bash
 mkdir tests
 mkdir site
-mkdir reports
 echo "<html><body>hello</body></html>" > site/index.html
 ```
 
@@ -77,7 +74,7 @@ Runner 脚本是一份 JSON 动作列表。每个脚本的最后一个动作都�
 [
   ["AT_test_api_method", {"http_method": "get", "test_url": "http://127.0.0.1:8765/site/index.html",
                           "result_check_dict": {"status_code": 200}}],
-  ["AT_generate_json_report", {"json_file_name": "reports/api_smoke"}]
+  ["AT_generate_json_report", {"json_file_name": "api_smoke"}]
 ]
 ```
 
@@ -89,7 +86,7 @@ Runner 脚本是一份 JSON 动作列表。每个脚本的最后一个动作都�
                           "result_check_dict": {"status_code": 200}}],
   ["AT_test_api_method", {"http_method": "get", "test_url": "http://127.0.0.1:8765/site/missing.html",
                           "result_check_dict": {"status_code": 200}}],
-  ["AT_generate_json_report", {"json_file_name": "reports/api_pages"}]
+  ["AT_generate_json_report", {"json_file_name": "api_pages"}]
 ]
 ```
 
@@ -100,7 +97,7 @@ Runner 脚本是一份 JSON 动作列表。每个脚本的最后一个动作都�
   ["LD_start_test", {"user_detail_dict": {"user": "fast_http_user"},
                      "user_count": 5, "spawn_rate": 5, "test_time": 3,
                      "tasks": {"get": {"request_url": "http://127.0.0.1:8765/site/index.html"}}}],
-  ["LD_generate_json_report", {"json_file_name": "reports/load_home"}]
+  ["LD_generate_json_report", {"json_file_name": "load_home"}]
 ]
 ```
 
@@ -123,21 +120,17 @@ jobs:
     - name: api_smoke
       run: tests/api_smoke.json
       with: api-runner
-      artifacts: ["reports/api_smoke_*.json"]
 
     - name: api_and_load
       parallel_run:
         runners: ["api-runner", "load-runner"]
         scripts: ["tests/api_pages.json", "tests/load_home.json"]
-        artifacts:
-          - ["reports/api_pages_*.json"]
-          - ["reports/load_home_*.json"]
 
     - name: stop_site
       close_program: start_site
 ```
 
-步骤按顺序执行。`run` 用一个 Runner 执行一个脚本；`parallel_run` 为每个脚本各启动一个进程，并等待全部结束。`artifacts` 列出 Runner 写出的文件，这些文件会被收集起来，Runner 的报告也由此读取。所有路径都相对于你启动 TestPioneer 的目录。
+步骤按顺序执行。`run` 用一个 Runner 执行一个脚本；`parallel_run` 为每个脚本各启动一个进程，并等待全部结束。以相对名称写出的报告会放进该次执行的产物目录，TestPioneer 由此读取；若 Runner 把文件写在别处，请在步骤加上 `artifacts: ["path/to/file"]`。所有路径都相对于你启动 TestPioneer 的目录。
 
 ### 4. 验证
 
@@ -197,11 +190,10 @@ print(result.status.value, result.summary())
 |------|----------|------|
 | `report/testpioneer-report.html` | 每次执行 | 整次执行的单一页面：步骤、每次 Runner 执行、它记录的测试，以及指向其产物的链接 |
 | `report/testpioneer-report.json` | 每次执行 | 给程序读取的同一份结果。`--report_formats json,html,junit` 会另外写出 `report/testpioneer-junit.xml` |
-| `artifacts/<run-id>/runners/<runner>/<nn>-<step>/` | Runner 未通过时 | `stdout.log`、`stderr.log`，以及放有 `artifacts:` 所列文件的 `collected/` |
+| `artifacts/<run-id>/runners/<runner>/<nn>-<step>/` | Runner 未通过时 | `stdout.log`、`stderr.log`、Runner 自己的报告，以及放有 `artifacts:` 所列文件的 `collected/` |
 | `artifacts/<run-id>/testpioneer/` | 执行未通过时 | `execution.log`（TestPioneer 做了什么）与 `manifest.json`（结果） |
 | `test_pioneer.log` | 设置了 `pioneer_log` 时 | 步骤日志 |
 | `site_out.log`、`site_err.log` | 设置了 `redirect_stdout` / `redirect_stderr` 时 | `open_program` 所启动程序的输出 |
-| `reports/` | 由 Runner 脚本写出 | 各 Runner 自己的报告，文件名由脚本指定 |
 
 通过的执行不会在 `artifacts/` 下留下任何东西。`--keep_artifacts always`，或在流程中写 `keep_artifacts: always`，会全部保留；`artifacts_path` 与 `report_path` 可改变这两个文件夹的位置。
 
@@ -221,7 +213,6 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install test_pioneer
-      - run: mkdir -p reports
       - name: Validate the workflow
         run: python -m test_pioneer validate tests/test.yaml
       - name: Run the workflow
@@ -261,8 +252,8 @@ create_template_dir()
 | 现象 | 原因与解法 |
 |------|------------|
 | `validate` 报告 `missing-file` | 脚本路径相对于你执行命令的目录。请从项目根目录执行，或加上 `--base_dir`。 |
-| 每个 Runner 都正常结束，执行却是 `failed` | 有 Runner 在自己的报告中记录了失败的测试。HTML 报告会列出它；原始文件在 `artifacts/<run-id>/.../collected/` 下。 |
-| 警告 `artifact pattern ... matched no file written by this runner` | 脚本没有写出报告：最后一个动作不是 `*_generate_json_report`、`reports/` 文件夹不存在，或（Web 与 GUI Runner）没有用 `WR_set_record_enable` / `AC_set_record_enable` 开启记录。 |
+| 每个 Runner 都正常结束，执行却是 `failed` | 有 Runner 在自己的报告中记录了失败的测试。HTML 报告会列出它；原始文件在 `artifacts/<run-id>/runners/` 下。 |
+| 警告 `artifact pattern ... matched no file written by this runner` | 脚本没有写出步骤在 `artifacts:` 所列的文件：最后一个动作不是 `*_generate_json_report`、路径不同，或（Web 与 GUI Runner）没有用 `WR_set_record_enable` / `AC_set_record_enable` 开启记录。 |
 | 测试失败了，CI 任务却没有失败 | 任务使用的是 `-e`，它始终以状态码 0 结束。请改用 `run`。 |
 | 报告 `gui-runner` 未安装 | 安装额外依赖：`pip install test_pioneer[gui]`。 |
 | `start_site` 失败，或 API 测试连不上 | `python` 不在 `PATH` 中（在 `open_program` 改用 `python3` 或完整路径），或 8765 端口已被占用。 |
@@ -297,7 +288,7 @@ create_template_dir()
 | `close_program` | | Closes the program started by the named `open_program` step |
 | `unzip_zipfile` | `zip_file_path` (required), `password`, `extract_path` | Extracts a zip archive |
 
-`with` 和 `runners` 填入 [可用 Runner](#可用-runner) 列出的 Runner 名称。完整规则见 JSON Schema（`python -m test_pioneer schema`）和[步骤类型](https://testpioneer.readthedocs.io/en/latest/step-types.html)文档。
+`with` 和 `runners` 填入 [可用 Runner](#可用-runner) 列出的 Runner 名称。完整规则见 JSON Schema（`python -m test_pioneer schema`）和[步骤类型](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/step-types.rst)文档。
 
 ## 命令行
 
@@ -331,7 +322,7 @@ docker build -f Dockerfile_NonGUI --target selftest -t testpioneer-nongui-selfte
 docker run --rm testpioneer-nongui-selftest
 ```
 
-在镜像中运行自己的流程，请见 [Docker](https://testpioneer.readthedocs.io/en/latest/docker.html)。
+在镜像中运行自己的流程，请见 [Docker](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/docker.rst)。
 
 ## 项目结构
 
@@ -347,23 +338,23 @@ test_pioneer/
 ├── process/            # programs started by open_program
 └── project/            # create_template_dir starter project
 schema/testpioneer.schema.json   # published workflow schema
-docs/                   # Sphinx documentation (Read the Docs)
+docs/                   # Sphinx documentation
 test/                   # tests
 ```
 
 ## 文档
 
-完整文档请参阅 **[testpioneer.readthedocs.io](https://testpioneer.readthedocs.io/)**。
+完整文档在 [`docs/`](https://github.com/Jeffrey-Automations/TestPioneer/tree/main/docs)。
 
-- [快速开始](https://testpioneer.readthedocs.io/en/latest/getting-started.html)
-- [YAML 配置](https://testpioneer.readthedocs.io/en/latest/yaml-configuration.html)
-- [验证](https://testpioneer.readthedocs.io/en/latest/validation.html)
-- [执行 ID 与产物](https://testpioneer.readthedocs.io/en/latest/artifacts.html)
-- [合并报告](https://testpioneer.readthedocs.io/en/latest/reports.html)
-- [Runner](https://testpioneer.readthedocs.io/en/latest/runners.html)
-- [步骤类型](https://testpioneer.readthedocs.io/en/latest/step-types.html)
-- [Docker](https://testpioneer.readthedocs.io/en/latest/docker.html)
-- [API 参考](https://testpioneer.readthedocs.io/en/latest/api-reference.html)
+- [快速开始](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/getting-started.rst)
+- [YAML 配置](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/yaml-configuration.rst)
+- [验证](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/validation.rst)
+- [执行 ID 与产物](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/artifacts.rst)
+- [合并报告](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/reports.rst)
+- [Runner](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/runners.rst)
+- [步骤类型](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/step-types.rst)
+- [Docker](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/docker.rst)
+- [API 参考](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/api-reference.rst)
 
 ## 可用 Runner
 

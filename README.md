@@ -1,6 +1,5 @@
 # TestPioneer
 
-[![Documentation Status](https://readthedocs.org/projects/testpioneer/badge/?version=latest)](https://testpioneer.readthedocs.io/en/latest/?badge=latest)
 [![CI](https://github.com/Jeffrey-Automations/TestPioneer/actions/workflows/ci.yml/badge.svg)](https://github.com/Jeffrey-Automations/TestPioneer/actions/workflows/ci.yml)
 [![PyPI](https://img.shields.io/pypi/v/test_pioneer)](https://pypi.org/project/test_pioneer/)
 [![Python](https://img.shields.io/pypi/pyversions/test_pioneer)](https://pypi.org/project/test_pioneer/)
@@ -53,17 +52,15 @@ my_project/
 │   ├── api_smoke.json     # API runner script
 │   ├── api_pages.json     # API runner script
 │   └── load_home.json     # load runner script
-├── site/
-│   └── index.html         # the page the example serves and tests
-└── reports/               # the runners write their reports here
+└── site/
+    └── index.html         # the page the example serves and tests
 ```
 
-Create the folders and the page. The runners do not create `reports/` themselves.
+Create the folders and the page.
 
 ```bash
 mkdir tests
 mkdir site
-mkdir reports
 echo "<html><body>hello</body></html>" > site/index.html
 ```
 
@@ -77,7 +74,7 @@ A runner script is a JSON list of actions. Each one ends by writing its runner's
 [
   ["AT_test_api_method", {"http_method": "get", "test_url": "http://127.0.0.1:8765/site/index.html",
                           "result_check_dict": {"status_code": 200}}],
-  ["AT_generate_json_report", {"json_file_name": "reports/api_smoke"}]
+  ["AT_generate_json_report", {"json_file_name": "api_smoke"}]
 ]
 ```
 
@@ -89,7 +86,7 @@ A runner script is a JSON list of actions. Each one ends by writing its runner's
                           "result_check_dict": {"status_code": 200}}],
   ["AT_test_api_method", {"http_method": "get", "test_url": "http://127.0.0.1:8765/site/missing.html",
                           "result_check_dict": {"status_code": 200}}],
-  ["AT_generate_json_report", {"json_file_name": "reports/api_pages"}]
+  ["AT_generate_json_report", {"json_file_name": "api_pages"}]
 ]
 ```
 
@@ -100,7 +97,7 @@ A runner script is a JSON list of actions. Each one ends by writing its runner's
   ["LD_start_test", {"user_detail_dict": {"user": "fast_http_user"},
                      "user_count": 5, "spawn_rate": 5, "test_time": 3,
                      "tasks": {"get": {"request_url": "http://127.0.0.1:8765/site/index.html"}}}],
-  ["LD_generate_json_report", {"json_file_name": "reports/load_home"}]
+  ["LD_generate_json_report", {"json_file_name": "load_home"}]
 ]
 ```
 
@@ -123,21 +120,17 @@ jobs:
     - name: api_smoke
       run: tests/api_smoke.json
       with: api-runner
-      artifacts: ["reports/api_smoke_*.json"]
 
     - name: api_and_load
       parallel_run:
         runners: ["api-runner", "load-runner"]
         scripts: ["tests/api_pages.json", "tests/load_home.json"]
-        artifacts:
-          - ["reports/api_pages_*.json"]
-          - ["reports/load_home_*.json"]
 
     - name: stop_site
       close_program: start_site
 ```
 
-Steps run in order. `run` executes one script with one runner; `parallel_run` starts one process per script and waits for all of them. `artifacts` names the files a runner writes, so they are collected and its report is read. Every path is relative to the directory you start TestPioneer in.
+Steps run in order. `run` executes one script with one runner; `parallel_run` starts one process per script and waits for all of them. A report with a relative name goes into the run's artifact directory, where TestPioneer reads it; for a file that a runner writes somewhere else, add `artifacts: ["path/to/file"]` to the step. Every path is relative to the directory you start TestPioneer in.
 
 ### 4. Validate
 
@@ -197,11 +190,10 @@ print(result.status.value, result.summary())
 |------|---------|---------|
 | `report/testpioneer-report.html` | Every run | One page for the whole run: steps, each runner execution, the tests it recorded, links to its artifacts |
 | `report/testpioneer-report.json` | Every run | The same result for programs. `--report_formats json,html,junit` adds `report/testpioneer-junit.xml` |
-| `artifacts/<run-id>/runners/<runner>/<nn>-<step>/` | A runner that did not pass | `stdout.log`, `stderr.log` and `collected/` with the files named under `artifacts:` |
+| `artifacts/<run-id>/runners/<runner>/<nn>-<step>/` | A runner that did not pass | `stdout.log`, `stderr.log`, the runner's own report, and `collected/` with the files named under `artifacts:` |
 | `artifacts/<run-id>/testpioneer/` | A run that did not pass | `execution.log` (what TestPioneer did) and `manifest.json` (the result) |
 | `test_pioneer.log` | When `pioneer_log` is set | Step log |
 | `site_out.log`, `site_err.log` | When `redirect_stdout` / `redirect_stderr` are set | Output of the program started by `open_program` |
-| `reports/` | By the runner scripts | Each runner's own report, as its script names it |
 
 A run that passed leaves nothing under `artifacts/`. `--keep_artifacts always`, or `keep_artifacts: always` in the workflow, keeps everything; `artifacts_path` and `report_path` move the two folders.
 
@@ -221,7 +213,6 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install test_pioneer
-      - run: mkdir -p reports
       - name: Validate the workflow
         run: python -m test_pioneer validate tests/test.yaml
       - name: Run the workflow
@@ -261,8 +252,8 @@ create_template_dir()
 | What you see | Cause and fix |
 |--------------|---------------|
 | `validate` reports `missing-file` | Script paths are relative to the directory you run from. Run from the project root, or pass `--base_dir`. |
-| The run is `failed` although every runner exited normally | A runner recorded a failed test in its report. The HTML report lists it; the raw file is under `artifacts/<run-id>/.../collected/`. |
-| Warning `artifact pattern ... matched no file written by this runner` | The script wrote no report: its last action is not a `*_generate_json_report`, the `reports/` folder does not exist, or (web and GUI runners) recording was not switched on with `WR_set_record_enable` / `AC_set_record_enable`. |
+| The run is `failed` although every runner exited normally | A runner recorded a failed test in its report. The HTML report lists it; the raw file is under `artifacts/<run-id>/runners/`. |
+| Warning `artifact pattern ... matched no file written by this runner` | The script did not write the file that the step names under `artifacts:`: its last action is not a `*_generate_json_report`, the path is a different one, or (web and GUI runners) recording was not switched on with `WR_set_record_enable` / `AC_set_record_enable`. |
 | A failed test does not fail the CI job | The job uses `-e`, which always exits with status 0. Use `run`. |
 | `gui-runner` is reported as not installed | Install the extra: `pip install test_pioneer[gui]`. |
 | `start_site` fails, or the API tests cannot connect | `python` is not on the `PATH` (use `python3` or a full path in `open_program`), or port 8765 is taken. |
@@ -297,7 +288,7 @@ Every step has a `name` and one action key.
 | `close_program` | | Closes the program started by the named `open_program` step |
 | `unzip_zipfile` | `zip_file_path` (required), `password`, `extract_path` | Extracts a zip archive |
 
-`with` and `runners` take the runner names listed under [Available Runners](#available-runners). The full rules are in the JSON Schema (`python -m test_pioneer schema`) and in the [Step Types](https://testpioneer.readthedocs.io/en/latest/step-types.html) documentation.
+`with` and `runners` take the runner names listed under [Available Runners](#available-runners). The full rules are in the JSON Schema (`python -m test_pioneer schema`) and in the [Step Types](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/step-types.rst) documentation.
 
 ## Command Line
 
@@ -331,7 +322,7 @@ docker build -f Dockerfile_NonGUI --target selftest -t testpioneer-nongui-selfte
 docker run --rm testpioneer-nongui-selftest
 ```
 
-See [Docker](https://testpioneer.readthedocs.io/en/latest/docker.html) for running your own workflows in the images.
+See [Docker](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/docker.rst) for running your own workflows in the images.
 
 ## Project Layout
 
@@ -347,23 +338,23 @@ test_pioneer/
 ├── process/            # programs started by open_program
 └── project/            # create_template_dir starter project
 schema/testpioneer.schema.json   # published workflow schema
-docs/                   # Sphinx documentation (Read the Docs)
+docs/                   # Sphinx documentation
 test/                   # tests
 ```
 
 ## Documentation
 
-Full documentation is available at **[testpioneer.readthedocs.io](https://testpioneer.readthedocs.io/)**.
+The full documentation is in [`docs/`](https://github.com/Jeffrey-Automations/TestPioneer/tree/main/docs).
 
-- [Getting Started](https://testpioneer.readthedocs.io/en/latest/getting-started.html)
-- [YAML Configuration](https://testpioneer.readthedocs.io/en/latest/yaml-configuration.html)
-- [Validation](https://testpioneer.readthedocs.io/en/latest/validation.html)
-- [Run IDs and Artifacts](https://testpioneer.readthedocs.io/en/latest/artifacts.html)
-- [Consolidated Report](https://testpioneer.readthedocs.io/en/latest/reports.html)
-- [Runners](https://testpioneer.readthedocs.io/en/latest/runners.html)
-- [Step Types](https://testpioneer.readthedocs.io/en/latest/step-types.html)
-- [Docker](https://testpioneer.readthedocs.io/en/latest/docker.html)
-- [API Reference](https://testpioneer.readthedocs.io/en/latest/api-reference.html)
+- [Getting Started](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/getting-started.rst)
+- [YAML Configuration](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/yaml-configuration.rst)
+- [Validation](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/validation.rst)
+- [Run IDs and Artifacts](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/artifacts.rst)
+- [Consolidated Report](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/reports.rst)
+- [Runners](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/runners.rst)
+- [Step Types](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/step-types.rst)
+- [Docker](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/docker.rst)
+- [API Reference](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/api-reference.rst)
 
 ## Available Runners
 

@@ -1,8 +1,7 @@
 # TestPioneer Architecture
 
 > Short overview for people and agents.
-> Last verified: 2026-10-08 against `20eb1a2` plus the standard-input change, on
-> `feature/testpioneer-platform-improvements`.
+> Last verified: 2026-12-23, on `feature/workflow-expansion`.
 
 ## 1. Purpose
 
@@ -239,23 +238,14 @@ the step and the run `failed`.
     (`pybreeze/pybreeze_ui/menu/automation_menu/test_pioneer_menu/build_test_pioneer_menu.py`).
 - **Runner artifact contract**, offered to the runner packages: every runner execution gets
   `TEST_PIONEER_RUN_ID` and `TEST_PIONEER_ARTIFACT_DIR` (an existing directory, absolute path) in
-  its environment. None of the five packages reads them yet (checked 2026-10-08 against
-  je_api_testka 0.0.145, je_web_runner 0.0.93, je_load_density 0.0.77, automation_file 0.0.51,
-  je_auto_control 0.0.225); until one does, its directory holds only the captured output.
-- **Native support, asked of the runner packages** (`docs/artifacts.rst`, "Native Support"): with
-  the variable set, write a report asked for under a relative name below the directory; and
-  exit non-zero from `--execute_file` when an action failed. TestPioneer already handles both.
-  As read from the runners' `dev` branches on 2026-10-08: LoadDensity already exits non-zero
-  (its `__main__` wraps the executor's reporter for the run and counts `on_failure`), and the
-  others can do the same without a change to `je_action_core`
-  (Integration-Automation/ActionCore), whose `ExecutionReporter.on_failure` is in every release.
-  In APITestka a failed request does not raise and is only appended to
-  `test_record_instance.error_record_list`, so its count has to include that list. No runner
-  reads the artifact variable. The steps per runner are in `progress.md` #13.
-- **Runner exit codes**: in the released packages `python -m <package> --execute_file` exits 0
-  in all five when an action of the script fails, and 1 only for a script that is missing or
-  malformed (je_auto_control also for an unknown command or a failed `AC_assert_*`). A `failed`
-  status from an exit code therefore means only that.
+  its environment.
+- **Native support by the runner packages** (`docs/artifacts.rst`, "Native Support"): with the
+  variable set, a report asked for under a relative name is written below the directory; and
+  `--execute_file` exits non-zero when an action failed. First released in je_web_runner 0.0.94,
+  je_api_testka 0.0.148, je_load_density 0.0.79, automation_file 0.0.54 (exit status only, it
+  writes no report) and je_auto_control 0.0.229. These are the dependency floors in
+  `pyproject.toml` and `dev.toml`; do not lower them. An in-process call (`run`, `run_folder`) has
+  no exit status, so a failed action is seen there only through the runner's report.
 - **Runner report format**, relied on here and owned by the runner packages: the pair
   `<name>_success.json` / `<name>_failure.json`, each an object of `Success_TestN` /
   `Failure_TestN` records, written by `AT_generate_json_report`, `WR_generate_json_report`,
@@ -263,7 +253,8 @@ the step and the run `failed`.
   API `request_method`, `http_method`, `request_url`, `test_url`, `error`; web and GUI
   `function_name`, `exception`; load `Method`, `name`, `error`. A renamed field degrades a test
   name to its record key; a changed layout makes the report unreadable, which is a warning.
-  The path a script gives is relative to the working directory and its folder must exist.
+  A relative path a script gives is below `TEST_PIONEER_ARTIFACT_DIR`, or below the working
+  directory when a runner is used without TestPioneer.
 - **Run result contract**, offered to CI and UIs:
   - `<artifacts_path>/<run-id>/testpioneer/manifest.json` and the return value of
     `execute_yaml`: `RunResult.to_dict()` with `format_version` (`RESULT_FORMAT_VERSION`),

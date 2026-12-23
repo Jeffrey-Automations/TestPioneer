@@ -58,10 +58,20 @@ A report that cannot be written never changes the outcome of the run; the proble
 Getting a Runner's Report into the Run
 --------------------------------------
 
-A runner's report is read from the artifact directory of its execution (:doc:`artifacts`). The
-runner packages do not write there by themselves yet: a script names its report file, and the
-file is created relative to the working directory. So a step declares what its runner writes,
-and TestPioneer copies those files into the artifact directory when the runner ends:
+A runner's report is read from the artifact directory of its execution (:doc:`artifacts`). A
+script ends in its runner's report action, and a report with a relative name is written there:
+
+.. code-block:: json
+
+   [
+     ["AT_test_api_method", {"http_method": "get", "test_url": "http://localhost:8080/users",
+                             "result_check_dict": {"status_code": 200}}],
+     ["AT_generate_json_report", {"json_file_name": "api_users"}]
+   ]
+
+Nothing else is needed. A file that a runner writes somewhere else, such as a screenshot or a
+report with an absolute name, is declared by the step with ``artifacts:``, and TestPioneer copies
+it into the artifact directory when the runner ends:
 
 .. code-block:: yaml
 
@@ -82,16 +92,6 @@ and TestPioneer copies those files into the artifact directory when the runner e
              - ["reports/web_*.json", "screenshots"]
              - ["reports/par_api_*.json"]
 
-with ``tests/api_test.json`` ending in its runner's report action, for example:
-
-.. code-block:: json
-
-   [
-     ["AT_test_api_method", {"http_method": "get", "test_url": "http://localhost:8080/users",
-                             "result_check_dict": {"status_code": 200}}],
-     ["AT_generate_json_report", {"json_file_name": "reports/api_users"}]
-   ]
-
 Rules of ``artifacts``:
 
 - A pattern is relative to the working directory and may use ``*``, ``?`` and ``**``. A folder
@@ -103,13 +103,10 @@ Rules of ``artifacts``:
   their relative path.
 - A pattern that is absolute or contains ``..`` is not used. That, a pattern that matches no new
   file and a file that cannot be copied each add a warning to the result.
-- The report generators of the runners do not create folders: ``reports/`` must exist before the
-  script runs.
 
-A runner that reads ``TEST_PIONEER_ARTIFACT_DIR`` and writes its report there needs no
-``artifacts`` entry. An entry that is left in place does no harm: a pattern that the runner
-satisfied inside its own artifact directory is not reported as unmatched, so one workflow works
-with runner versions of both kinds.
+A workflow written for earlier runner versions may still declare the reports themselves. That
+does no harm: a pattern that the runner satisfied inside its own artifact directory is not
+reported as unmatched.
 
 Reading a Runner's Report
 -------------------------
@@ -144,9 +141,9 @@ execution:
 The parameters of web and GUI actions are left out of the test name, because they can hold text
 that was typed, such as a password.
 
-This is how a failed action is noticed. The released runner packages exit with status 0 and
-raise nothing when an action of a script fails; the failure is only in their report. A runner execution whose
-report holds a failed test is ``failed``, with the message ``1 of 3 recorded test(s) failed``,
+This is how a failed action of a ``run`` or ``run_folder`` step is noticed: a runner called inside the
+TestPioneer process raises nothing when an action of a script fails; the failure is only in its
+report. A sub-process also reports it with its exit status. A runner execution whose report holds a failed test is ``failed``, with the message ``1 of 3 recorded test(s) failed``,
 and so are its step and the run.
 
 A report that is not valid JSON, does not have the expected layout, or is larger than 50 MB is
