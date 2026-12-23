@@ -1,10 +1,8 @@
 import os
 import time
 from collections.abc import Mapping
-from pathlib import Path
+from dataclasses import replace
 from typing import Optional, Tuple
-
-import yaml
 
 from test_pioneer.artifacts.session import RunOptions, RunSession
 from test_pioneer.executor.browser.url import open_url
@@ -17,10 +15,11 @@ from test_pioneer.executor.step_flow import StepFlow, check_flow_settings
 from test_pioneer.executor.test_recorder.logger import set_logger
 from test_pioneer.executor.time.wait import blocked_wait
 from test_pioneer.executor.time.wait_for import wait_until_ready
+from test_pioneer.executor.workflow_file import WorkflowPlan, plan_workflow
 from test_pioneer.logging.loggin_instance import step_log_check, test_pioneer_logger
 from test_pioneer.models.result import RunResult
 from test_pioneer.process.process_manager import process_manager_instance
-from test_pioneer.utils.exception.exceptions import WrongInputException, YamlException
+from test_pioneer.utils.exception.exceptions import YamlException
 from test_pioneer.utils.package.check import is_installed
 from test_pioneer.variables.expansion import expand_workflow
 from test_pioneer.variables.secrets import masked
@@ -49,22 +48,6 @@ def _stop_recorder(recording: bool, recorder) -> None:
         recorder.set_recording_flag(False)
         while recorder.is_alive():
             time.sleep(0.1)
-
-
-def _load_yaml(stream: str, yaml_type: str) -> dict:
-    """Load and validate YAML data from file or string."""
-    if yaml_type == "File":
-        # Reading the file that the caller names is what this function is for, so the path is not
-        # confined to a directory. The content is parsed with the safe loader and never echoed.
-        yaml_data = yaml.safe_load(Path(stream).read_text(encoding="utf-8"))  # NOSONAR
-    elif yaml_type == "String":
-        yaml_data = yaml.safe_load(stream=stream)
-    else:
-        raise WrongInputException("Wrong input: " + repr(stream))
-
-    if not isinstance(yaml_data, dict):
-        raise YamlException(f"Not a dict: got {type(yaml_data).__name__}")
-    return yaml_data
 
 
 def _validate_steps(steps: list, enable_logging: bool) -> bool:
@@ -151,21 +134,26 @@ def execute_yaml(stream: str, yaml_type: str = "File", options: Optional[RunOpti
         RunResult: Status, steps and runner executions of this run.
                    此次執行的狀態、步驟與 runner 執行紀錄。
     """
+    options = options or RunOptions()
+    plan = plan_workflow(stream, yaml_type, options.tags, options.skip_tags)
     # Every variable is filled in before anything runs, so one that is not set stops the run here.
     # 所有變數都在執行前代入，因此未設定的變數會在此處就中止執行。
-    expanded = expand_workflow(_load_yaml(stream, yaml_type), os.environ)
+    expanded = expand_workflow(plan.data, os.environ)
     with masked(expanded.secrets):
-        return _execute(expanded.data, options, workflow=stream if yaml_type == "File" else None)
+        return _execute(replace(plan, data=expanded.data), options, workflow=stream if yaml_type == "File" else None)
 
 
-def _execute(yaml_data: dict, options: Optional[RunOptions], workflow: Optional[str]) -> RunResult:
+def _execute(plan: WorkflowPlan, options: RunOptions, workflow: Optional[str]) -> RunResult:
     """Run a workflow whose variables are filled in."""
+    yaml_data = plan.data
     enable_logging = set_logger(yaml_data=yaml_data)
     session = RunSession(yaml_data, options, workflow=workflow)
     recording, recorder = False, None
 
     try:
         with session:
+            for name in plan.left_out:
+                session.log("info", f"Step {name!r} is left out by its tags")
             recording, recorder = _setup_recorder(yaml_data)
             _run_workflow(yaml_data, enable_logging, session)
     finally:

@@ -54,7 +54,7 @@ Expressions
 There are no other expressions: no operators, functions or conditions.
 
 - An expression can be used in any text value, more than once and next to other text. It cannot be
-  used in ``name`` and ``close_program``, and not where a number, ``true``/``false`` or one of a
+  used in ``name``, ``close_program``, ``include`` and ``tags``, and not where a number, ``true``/``false`` or one of a
   fixed list of words is expected, such as ``timeout`` or ``with``.
 - All expressions are replaced before the first step runs. A variable that is not set stops the
   workflow there, so a run never fails halfway because of one.
@@ -67,7 +67,8 @@ env
 
 ``env`` is a mapping of names to texts, numbers, ``true`` or ``false``. At the top level it applies to
 the whole workflow; on a ``run``, ``run_folder``, ``parallel_run`` or ``open_program`` step it applies to
-that step and wins over the top level.
+that step and wins over the top level. On an ``include`` step it applies to the included steps
+(:doc:`step-types`).
 
 The variables are part of the environment of every runner and program the workflow starts. A
 runner that is called inside the TestPioneer process sees them for the length of the call.

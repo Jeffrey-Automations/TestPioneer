@@ -54,10 +54,12 @@ class RunOptions:
     directory that receives ``<run-id>/`` (default ``artifacts``). ``keep_artifacts`` is
     ``on_failure`` (default: a run that passed leaves nothing, a failed one keeps the artifacts
     of what failed), ``always`` or ``never``. ``report_path`` is the directory of the consolidated
-    report (default ``report``) and ``report_formats`` its formats out of ``json``, ``html`` and
-    ``junit`` (default ``json`` and ``html``; empty for no report). ``close_programs`` stops, when
+    report (default ``report``) and ``report_formats`` its formats out of ``json``, ``html``,
+    ``junit`` and ``markdown`` (default ``json`` and ``html``; empty for no report). ``close_programs`` stops, when
     the run ends, the programs its ``open_program`` steps started and no step closed; by default
-    they keep running and a later run in this process can close them.
+    they keep running and a later run in this process can close them. ``tags`` limits the run to
+    the steps with one of these tags, ``skip_tags`` leaves out the steps with one of these; a step
+    without tags always runs.
     """
 
     run_id: str | None = None
@@ -66,6 +68,8 @@ class RunOptions:
     report_path: str | None = None
     report_formats: Sequence[str] | None = None
     close_programs: bool = False
+    tags: Sequence[str] = ()
+    skip_tags: Sequence[str] = ()
 
 
 @dataclass(frozen=True)

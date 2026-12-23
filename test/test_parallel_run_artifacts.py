@@ -10,7 +10,6 @@ from types import SimpleNamespace
 import pytest
 
 from test_pioneer import RunOptions, execute_yaml
-from test_pioneer.executor.run import parallel_run as parallel_run_module
 from test_pioneer.executor.run import runner_process
 from test_pioneer.executor.run.parallel_run import parallel_run
 from test_pioneer.models.result import Status
@@ -45,7 +44,6 @@ def fake_runner(tmp_path_factory, monkeypatch):
     monkeypatch.setenv("PYTHONPATH", str(package.parent))
     monkeypatch.setattr(registry, "RUNNERS", {
         **registry.RUNNERS, "fake-runner": ModuleRunner("fake-runner", "fake_runner")})
-    monkeypatch.setitem(parallel_run_module._BASE_RUNNER_COMMANDS, "fake-runner", "fake_runner")
 
 
 def _script(name: str, **plan) -> str:

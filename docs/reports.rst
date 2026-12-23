@@ -24,6 +24,10 @@ Report Files
    * - ``report/testpioneer-junit.xml``
      - ``junit``
      - JUnit XML for CI systems that display test results. Not written by default.
+   * - ``report/testpioneer-summary.md``
+     - ``markdown``
+     - A short summary for a job page or a comment: the steps and what did not pass. Not written by
+       default.
 
 ``json`` and ``html`` are written after every run, into ``report`` below the working directory,
 and replace the files of the previous run. Change this in the workflow:
@@ -216,6 +220,22 @@ The page is a single file with no script and no external resource, so it can be 
 run or mailed as it is. The artifact links are relative to the page: keep ``report/`` and
 ``artifacts/`` side by side, or upload both, for them to work. Every name and message that comes
 from a workflow or a runner is escaped.
+
+Markdown Summary
+----------------
+
+GitHub Actions shows Markdown on the page of a job when it is added to the file that
+``GITHUB_STEP_SUMMARY`` names:
+
+.. code-block:: yaml
+
+   - name: Run the workflow
+     run: python -m test_pioneer run tests/test.yaml --report_formats json,html,markdown
+   - name: Show the summary
+     if: always()
+     run: cat report/testpioneer-summary.md >> "$GITHUB_STEP_SUMMARY"
+
+It lists every step and the first 50 failed tests, with their messages shortened.
 
 JUnit XML
 ---------

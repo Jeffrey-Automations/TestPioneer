@@ -1,7 +1,8 @@
 """Write the consolidated report of a run.
 
 ``testpioneer-report.json`` is the canonical, machine-readable result; ``testpioneer-report.html``
-is the same data for people; ``testpioneer-junit.xml`` is optional, for CI systems. The raw
+is the same data for people. ``testpioneer-junit.xml``, for CI systems, and
+``testpioneer-summary.md``, a short summary for a job page, are optional. The raw
 runner reports stay in the run's artifact directory, and the HTML page links to them.
 """
 from __future__ import annotations
@@ -11,9 +12,10 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from test_pioneer.models.result import RunResult
-from test_pioneer.report.formats import FORMAT_HTML, FORMAT_JUNIT, REPORT_FILES
+from test_pioneer.report.formats import FORMAT_HTML, FORMAT_JUNIT, FORMAT_MARKDOWN, REPORT_FILES
 from test_pioneer.report.html_report import render_html
 from test_pioneer.report.junit_report import render_junit
+from test_pioneer.report.markdown_report import render_markdown
 
 
 def _render(result: RunResult, report_format: str, directory: Path) -> str:
@@ -22,6 +24,8 @@ def _render(result: RunResult, report_format: str, directory: Path) -> str:
         return render_html(result, directory)
     if report_format == FORMAT_JUNIT:
         return render_junit(result)
+    if report_format == FORMAT_MARKDOWN:
+        return render_markdown(result)
     return json.dumps(result.to_dict(), indent=2, ensure_ascii=False) + "\n"
 
 

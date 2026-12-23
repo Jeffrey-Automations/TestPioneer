@@ -1,5 +1,6 @@
 """``run`` and ``run_folder`` steps whose runner is a sub-process instead of a call in this one.
 
+A runner that another package adds has no other way to be called.
 A call in this process cannot be stopped, so a step with a time limit, its own or the workflow's,
 runs this way, and so does one with ``isolated: true``. The exit status of the runner then tells
 whether its script failed, with or without a report. Each script is one runner execution.
@@ -15,7 +16,7 @@ from test_pioneer.executor.run.runner_process import RunnerRequest, start_runner
 from test_pioneer.executor.time.deadline import Deadline
 from test_pioneer.logging.loggin_instance import step_log_check, test_pioneer_logger
 from test_pioneer.runner.adapter import RunnerAdapter
-from test_pioneer.runner.registry import find_runner
+from test_pioneer.runner.registry import find_runner, plugin_runners
 from test_pioneer.utils.package.check import is_installed
 from test_pioneer.variables.expansion import step_environment
 
@@ -26,7 +27,10 @@ def _error(enable_logging: bool, message: str) -> None:
 
 def runs_isolated(step: Mapping[str, object]) -> bool:
     """True when the runner of this step has to be a sub-process."""
-    return bool(step.get("isolated")) or step_deadline(step) is not None
+    if step.get("isolated") or step_deadline(step) is not None:
+        return True
+    tag = step.get("with")
+    return isinstance(tag, str) and tag in plugin_runners()
 
 
 def _runner(step: Mapping[str, object], enable_logging: bool) -> RunnerAdapter | None:

@@ -105,17 +105,10 @@ class TestStepTimeout:
     def test_parallel_run_keeps_what_finished_and_stops_the_rest(self):
         block = {"runners": ["fake-runner", "fake-runner"],
                  "scripts": [_script("quick.json"), _script("slow.json", sleep=60)]}
-        with pytest.MonkeyPatch.context() as patch:
-            patch.setitem(_base_commands(), "fake-runner", "fake_runner")
-            result = _run({"name": "both", "parallel_run": block, "timeout": LIMIT}, PAUSE)
+        result = _run({"name": "both", "parallel_run": block, "timeout": LIMIT}, PAUSE)
         assert [(runner.script, runner.status.value) for runner in result.runners] == [
             ("quick.json", "passed"), ("slow.json", "error")]
         assert _outcome(result) == [("both", "error"), ("pause", "passed")]
-
-
-def _base_commands() -> dict:
-    from test_pioneer.executor.run import parallel_run
-    return parallel_run._BASE_RUNNER_COMMANDS
 
 
 class TestWorkflowTimeout:
@@ -175,3 +168,29 @@ class TestFlow:
     def test_a_workflow_timeout_with_a_wrong_value_is_refused(self):
         with pytest.raises(YamlException, match="timeout must be a whole number"):
             _run(PAUSE, timeout=-1)
+
+
+class TestMaxParallel:
+    def _block(self, limit: object, *sleeps: float) -> dict:
+        scripts = [_script(f"{number}.json", sleep=seconds) for number, seconds in enumerate(sleeps)]
+        return {"runners": ["fake-runner"] * len(scripts), "scripts": scripts, "max_parallel": limit}
+
+    def test_no_more_than_the_limit_run_at_once(self):
+        result = _run({"name": "all", "parallel_run": self._block(2, 0.4, 0.4, 0.4, 0.4)})
+        assert [(runner.script, runner.status.value) for runner in result.runners] == [
+            (f"{number}.json", "passed") for number in range(4)]
+        for runner in result.runners:
+            others = [other for other in result.runners
+                      if other.started_at <= runner.started_at < other.finished_at]
+            assert len(others) <= 2
+
+    def test_a_script_that_never_started_is_recorded_when_time_is_up(self):
+        result = _run({"name": "all", "parallel_run": self._block(1, 60, 0), "timeout": 1})
+        assert [runner.message for runner in result.runners] == [
+            "the step timed out after 1 s", "not started: the step timed out after 1 s"]
+
+    @pytest.mark.parametrize("limit", [0, "2", True])
+    def test_a_limit_that_is_not_a_number_fails_the_step(self, limit):
+        result = _run({"name": "all", "parallel_run": self._block(limit, 0)})
+        assert result.status is Status.FAILED
+        assert "max_parallel" in result.steps[0].message

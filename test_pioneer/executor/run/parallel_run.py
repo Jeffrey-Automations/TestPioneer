@@ -1,8 +1,10 @@
 """The ``parallel_run`` step: start one runner sub-process per script and wait for all of them."""
-import sys
 import shutil
+import sys
+from collections import deque
+from collections.abc import Iterator
 from pathlib import Path
-from typing import List, Optional, Tuple
+from typing import Deque, List, Optional, Tuple
 
 from test_pioneer.artifacts.session import current_session, step_deadline
 from test_pioneer.executor.run.runner_process import (
@@ -12,15 +14,10 @@ from test_pioneer.executor.run.runner_process import (
     wait_for_processes,
 )
 from test_pioneer.logging.loggin_instance import step_log_check, test_pioneer_logger
-from test_pioneer.runner.adapter import ModuleRunner
-from test_pioneer.runner.registry import GUI_RUNNER, OPTIONAL_RUNNERS, RUNNER_PACKAGES, find_runner
+from test_pioneer.runner.adapter import RunnerAdapter
+from test_pioneer.runner.registry import find_runner
 from test_pioneer.utils.package.check import is_installed
 from test_pioneer.variables.expansion import step_environment
-
-
-_BASE_RUNNER_COMMANDS = {
-    runner: package for runner, package in RUNNER_PACKAGES.items() if runner not in OPTIONAL_RUNNERS
-}
 
 
 def _log_error(enable_logging: bool, message: str) -> None:
@@ -35,8 +32,8 @@ def _log_error(enable_logging: bool, message: str) -> None:
 def _validate_parallel_inputs(
     parallel_run_dict: Optional[dict],
     enable_logging: bool,
-) -> Optional[Tuple[List[str], List[str], Optional[str]]]:
-    """Return (runners, scripts, executor_path) if valid, else None."""
+) -> Optional[Tuple[List[str], List[str], Optional[int]]]:
+    """Return (runners, scripts, max_parallel) if valid, else None."""
     if parallel_run_dict is None:
         _log_error(enable_logging, "parallel_run tag needs to be defined as an argument")
         return None
@@ -47,24 +44,21 @@ def _validate_parallel_inputs(
         _log_error(enable_logging, "The number of runners and scripts is not equal")
         return None
 
-    return runner_list, script_path_list, parallel_run_dict.get("executor_path")
-
-
-def _build_runner_command_dict(
-    runner_list: List[str],
-    enable_logging: bool,
-) -> Optional[dict]:
-    """Return the runner→package map, or None if a required dependency is missing."""
-    gui_package = RUNNER_PACKAGES[GUI_RUNNER]
-    gui_installed = is_installed(gui_package)
-    if GUI_RUNNER in runner_list and not gui_installed:
-        _log_error(enable_logging, f"Please install {GUI_RUNNER}: {gui_package}")
+    limit = parallel_run_dict.get("max_parallel")
+    if limit is not None and (not isinstance(limit, int) or isinstance(limit, bool) or limit < 1):
+        _log_error(enable_logging, f"The 'max_parallel' parameter must be a whole number, 1 or more, got: {limit!r}")
         return None
+    return runner_list, script_path_list, limit
 
-    runner_command_dict = dict(_BASE_RUNNER_COMMANDS)
-    if gui_installed:
-        runner_command_dict[GUI_RUNNER] = gui_package
-    return runner_command_dict
+
+def _find_runner(name: object) -> Optional[RunnerAdapter]:
+    return find_runner(name) if isinstance(name, str) else None
+
+
+def _missing_package(runner_list: List[str]) -> Optional[RunnerAdapter]:
+    """Return a runner of the step whose package comes from an extra that is not installed."""
+    adapters = [adapter for adapter in map(_find_runner, runner_list) if adapter is not None]
+    return next((adapter for adapter in adapters if adapter.optional and not is_installed(adapter.package)), None)
 
 
 def _resolve_executor_path(executor_path: object, enable_logging: bool) -> Optional[str]:
@@ -91,22 +85,6 @@ def _requests(step: dict, runner_list: List[str], script_path_list: List[str]) -
     ]
 
 
-def _start_single_process(
-    executor_path: str,
-    request: RunnerRequest,
-    runner_package: str,
-    script_path: Path,
-    enable_logging: bool,
-) -> Optional[RunnerProcess]:
-    adapter = find_runner(request.runner) or ModuleRunner(request.runner, runner_package)
-    commands = adapter.command(executor_path, script_path)
-    try:
-        return start_runner_process(commands, request)
-    except OSError as error:
-        _log_error(enable_logging, f"Failed to start process for {script_path}: {error}")
-        return None
-
-
 def _reject(runner: str, script: str, message: str, enable_logging: bool) -> None:
     """Log why a script is skipped and, inside a run, record it as a runner error."""
     _log_error(enable_logging, message)
@@ -115,29 +93,25 @@ def _reject(runner: str, script: str, message: str, enable_logging: bool) -> Non
         session.reject(str(runner), str(script), message)
 
 
-def _start_processes(
-    requests: List[RunnerRequest],
-    runner_command_dict: dict,
-    executor_path: str,
-    enable_logging: bool,
-) -> List[RunnerProcess]:
-    children: List[RunnerProcess] = []
-    for request in requests:
-        runner, script = request.runner, request.script
-        runner_package = runner_command_dict.get(runner)
-        if not runner_package:
-            _reject(runner, script, f"Unknown runner type: {runner}", enable_logging)
+def _start_processes(pending: Deque[RunnerRequest], executor_path: str,
+                     enable_logging: bool) -> Iterator[RunnerProcess]:
+    """Take the requests off ``pending`` one by one and start each when the next process is asked for."""
+    while pending:
+        request = pending.popleft()
+        adapter = _find_runner(request.runner)
+        if adapter is None:
+            _reject(request.runner, request.script, f"Unknown runner type: {request.runner}", enable_logging)
             continue
 
-        script_path = Path(script).resolve()
+        script_path = Path(request.script).resolve()
         if not script_path.is_file():
-            _reject(runner, script, f"Script file does not exist: {script}", enable_logging)
+            _reject(request.runner, request.script, f"Script file does not exist: {request.script}", enable_logging)
             continue
 
-        child = _start_single_process(executor_path, request, runner_package, script_path, enable_logging)
-        if child is not None:
-            children.append(child)
-    return children
+        try:
+            yield start_runner_process(adapter.command(executor_path, script_path), request)
+        except OSError as error:
+            _log_error(enable_logging, f"Failed to start process for {script_path}: {error}")
 
 
 def parallel_run(step: dict, enable_logging: bool = False) -> bool:
@@ -151,6 +125,7 @@ def parallel_run(step: dict, enable_logging: bool = False) -> bool:
                      - runners (list[str]): Runner types 執行器類型
                      - scripts (list[str]): Script paths 腳本路徑
                      - executor_path (str, optional): Python executor path Python 執行器路徑
+                     - max_parallel (int, optional): How many may run at once 同時執行的數量上限
                      and optionally 'timeout', in seconds, for all of them together.
                      以及可選的 'timeout'（秒），限制全部腳本的總時間。
         enable_logging (bool): Whether to enable logging. 是否啟用日誌紀錄
@@ -162,23 +137,23 @@ def parallel_run(step: dict, enable_logging: bool = False) -> bool:
     validated = _validate_parallel_inputs(step.get("parallel_run"), enable_logging)
     if validated is None:
         return False
-    runner_list, script_path_list, executor_path = validated
+    runner_list, script_path_list, limit = validated
 
-    runner_command_dict = _build_runner_command_dict(runner_list, enable_logging)
-    if runner_command_dict is None:
+    missing = _missing_package(runner_list)
+    if missing is not None:
+        _log_error(enable_logging, f"Please install {missing.name}: {missing.package}")
         return False
 
-    executor_path = _resolve_executor_path(executor_path, enable_logging)
+    executor_path = _resolve_executor_path(step["parallel_run"].get("executor_path"), enable_logging)
     if executor_path is None:
         return False
 
-    children = _start_processes(
-        _requests(step, runner_list, script_path_list),
-        runner_command_dict,
-        executor_path,
-        enable_logging,
-    )
+    pending = deque(_requests(step, runner_list, script_path_list))
+    deadline = step_deadline(step)
     # A runner that is stopped by the deadline is recorded as an error, which is the step's status
     # too; like any other runner that fails, it does not stop the steps after this one.
-    wait_for_processes(children, step_deadline(step))
+    in_time = wait_for_processes(_start_processes(pending, executor_path, enable_logging), deadline, limit)
+    if deadline is not None and not in_time:
+        for request in pending:
+            _reject(request.runner, request.script, f"not started: {deadline.message}", enable_logging)
     return True

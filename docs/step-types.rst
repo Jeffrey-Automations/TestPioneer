@@ -5,6 +5,49 @@ Each step in the YAML workflow is identified by its action key. Below is a detai
 reference of all available step types, followed by the settings that decide whether a step runs
 and how long it may take.
 
+include
+-------
+
+Take the steps of another workflow file, for example a login that several workflows need.
+
+.. code-block:: yaml
+
+   jobs:
+     steps:
+       - name: login
+         include: shared/login.yaml
+         env:
+           LOGIN_USER: alice
+
+       - name: api_test
+         run: tests/api_test.json
+         with: api-runner
+
+.. list-table::
+   :header-rows: 1
+   :widths: 20 15 65
+
+   * - Parameter
+     - Required
+     - Description
+   * - ``include``
+     - Yes
+     - The workflow file, relative to the working directory, as every path in a workflow and in the
+       files it includes. No variables here.
+   * - ``env``
+     - No
+     - Variables for the included steps (:doc:`variables`).
+
+- The steps of the file take the place of this one before anything runs. Their names must be unique
+  in the whole workflow, so a file can be included only once. It can include others.
+- The file is an ordinary workflow that can also run on its own. When it is included, only its steps
+  and its ``env`` count; its other settings, such as ``report_path`` and ``timeout``, are ignored.
+- A variable is looked up in the ``env`` of the step, of the ``include`` step, of the included file and
+  of the workflow, in that order. So ``env`` in the file holds defaults that the ``include`` step can
+  change.
+- ``tags``, ``continue_on_error`` and ``always_run`` on the ``include`` step apply to each included step that
+  does not set them itself.
+
 run
 ---
 
@@ -113,6 +156,10 @@ separate sub-processes and monitored until all complete.
    * - ``executor_path``
      - No
      - Custom Python executable path. Defaults to ``sys.executable``.
+   * - ``max_parallel``
+     - No
+     - How many scripts may run at the same time. The next one starts when one ends. All of them
+       start together by default.
    * - ``artifacts``
      - No
      - What each runner writes: one list of patterns per script, in the same order as
@@ -436,3 +483,43 @@ A failed action then fails the step without a report, which matters most for ``f
 writes none. The scripts of a ``run_folder`` step run one after another, each as a runner execution
 of its own. A step with a time limit, its own or the workflow's, always runs this way. Starting a
 process for each script takes longer than calling the runner.
+
+Tags
+----
+
+``tags`` labels a step, so that a run can be limited to some steps or leave some out:
+
+.. code-block:: yaml
+
+   jobs:
+     steps:
+       - name: start_server
+         open_program: ./server.exe
+
+       - name: api_smoke
+         run: tests/api_smoke.json
+         with: api-runner
+         tags: [smoke, api]
+
+       - name: load_test
+         run: tests/load.json
+         with: load-runner
+         tags: [slow]
+
+       - name: stop_server
+         close_program: start_server
+         always_run: true
+
+.. code-block:: bash
+
+   python -m test_pioneer run tests/test.yaml --tags smoke         # without load_test
+   python -m test_pioneer run tests/test.yaml --skip_tags slow     # the same here
+
+- A step without tags always runs, as preparation and cleanup should.
+- With ``--tags``, a step with tags runs when it has at least one of them. With ``--skip_tags``, a step
+  that has one of them does not run, whatever ``--tags`` says.
+- A step that is left out is not part of the result; the execution log names it. Its variables and
+  secrets are not needed.
+- A tag that no step has is an error, so a typing mistake does not pass as a run without tests.
+
+In Python: ``RunOptions(tags=["smoke"], skip_tags=["slow"])``.

@@ -15,6 +15,7 @@ from test_pioneer.report.formats import DEFAULT_REPORT_FORMATS, DEFAULT_REPORT_P
 JsonSchema = dict[str, object]
 
 RUNNER_REF = "#/$defs/runner"
+INCLUDE = "include"
 URL_OPEN_METHODS: tuple[str, ...] = ("open", "open_new", "open_new_tab")
 
 
@@ -116,10 +117,18 @@ STEP_FIELDS: Mapping[str, Mapping[str, object]] = MappingProxyType({
 COMMON_FIELDS: Mapping[str, Mapping[str, object]] = MappingProxyType({
     "continue_on_error": _flag("Go on with the next step when this one fails. The run still fails."),
     "always_run": _flag("Run this step also after an earlier one stopped the run or the workflow timed out."),
+    "tags": {
+        "type": "array",
+        "items": {"type": "string", "minLength": 1},
+        "description": "Labels that a run can be limited to, or leave out. A step without tags always runs.",
+    },
 })
 
-# In dispatch order: when a step holds several action keys, the executor runs the first one.
+# In dispatch order: when a step holds several action keys, the executor runs the first one. An
+# include is replaced by the steps of its file before anything is dispatched.
 ACTIONS: tuple[ActionSpec, ...] = (
+    ActionSpec(INCLUDE, _text("Workflow file whose steps take the place of this one, relative to the working "
+                              "directory."), optional=("env",)),
     ActionSpec("run", _text("JSON action file to run, relative to the working directory."),
                required=("with",), optional=("artifacts", "timeout", "isolated", "env")),
     ActionSpec("run_folder", _text("Folder whose *.json files are all run, in name order."),
@@ -144,6 +153,6 @@ ACTION_BY_KEY: Mapping[str, ActionSpec] = MappingProxyType({action.key: action f
 TOP_LEVEL_KEYS: tuple[str, ...] = (*TOP_LEVEL_FIELDS, "jobs")
 JOBS_KEYS: tuple[str, ...] = ("steps",)
 STEP_KEYS: tuple[str, ...] = ("name", *ACTION_KEYS, *STEP_FIELDS, *COMMON_FIELDS)
-PARALLEL_RUN_KEYS: tuple[str, ...] = ("runners", "scripts", "executor_path", "artifacts")
+PARALLEL_RUN_KEYS: tuple[str, ...] = ("runners", "scripts", "executor_path", "artifacts", "max_parallel")
 # What a wait_for step can wait for, each with the keys that go with it.
 WAIT_FOR_FIELDS: Mapping[str, tuple[str, ...]] = MappingProxyType({"url": ("status",), "port": ("host",), "file": ()})

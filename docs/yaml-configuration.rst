@@ -14,7 +14,7 @@ File Structure
    artifacts_path: "artifacts"           # Optional: where a run keeps its artifacts
    keep_artifacts: on_failure            # Optional: on_failure, always or never
    report_path: "report"                 # Optional: where the consolidated report is written
-   report_formats: [json, html]          # Optional: json, html, junit; [] for no report
+   report_formats: [json, html]          # Optional: json, html, junit, markdown; [] for none
    timeout: 1800                         # Optional: seconds the whole workflow may take
    env:                                  # Optional: environment variables of what it starts
      BASE_URL: http://127.0.0.1:8080
@@ -52,7 +52,7 @@ Top-Level Keys
      - Directory of the consolidated report. Defaults to ``report``. See :doc:`reports`.
    * - ``report_formats``
      - No
-     - List out of ``json``, ``html`` and ``junit``. Defaults to ``[json, html]``; an empty list
+     - List out of ``json``, ``html``, ``junit`` and ``markdown``. Defaults to ``[json, html]``; an empty list
        writes no report.
    * - ``timeout``
      - No
@@ -109,6 +109,8 @@ Rules
 - Duplicate step names cause execution to abort.
 - Steps are executed sequentially in the order they appear, except for
   ``parallel_run`` which launches sub-processes concurrently.
+- An ``include`` step stands for the steps of another file, and ``tags`` select which steps run. See
+  :doc:`step-types`.
 - If any step fails, the steps after it do not run, except those with ``always_run: true``. A step
   with ``continue_on_error: true`` does not stop the ones after it. See :doc:`step-types`.
 

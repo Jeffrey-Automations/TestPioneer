@@ -9,7 +9,7 @@ Features
 - **Workflow validation** -- Check a workflow against a versioned JSON Schema and lint rules before anything runs
 - **Parallel execution** -- Run multiple test scripts concurrently with different runners
 - **Run artifacts** -- Every run has an ID; the output, exit code and files of each runner that fails are kept
-- **One report** -- The results of every runner are merged into a single JSON and HTML report, with optional JUnit XML
+- **One report** -- The results of every runner are merged into a single JSON and HTML report, with optional JUnit XML and Markdown
 - **Video recording** -- Built-in test session recording for debugging (requires GUI extras)
 - **Flow control** -- Time limits for a step or the whole workflow, waiting until a service is ready, and steps that run even after a failure
 - **Process management** -- Launch/terminate external programs with stdout/stderr redirection

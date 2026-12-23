@@ -128,7 +128,10 @@ A **warning** depends on the machine the check runs on, or is a leftover that th
    * - ``invalid-expression``
      - error
      - A ``${{ ... }}`` that is not one of the supported expressions, or that is used in ``name`` or
-       ``close_program``. See :doc:`variables`.
+       ``close_program``, ``include`` or ``tags``. See :doc:`variables`.
+   * - ``repeated-include``
+     - error
+     - A file that is included more than once, or that includes itself.
    * - ``invalid-env``
      - error
      - A name or a value in ``env`` that cannot be an environment variable.
@@ -175,7 +178,7 @@ JSON Output
 .. code-block:: json
 
    {
-     "schema_version": "1.2.0",
+     "schema_version": "1.3.0",
      "ok": false,
      "files": [
        {

@@ -2,12 +2,12 @@
 from __future__ import annotations
 
 import os
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
 
 from test_pioneer.models.diagnostic import Diagnostic, Severity, YamlPath
 from test_pioneer.validation.yaml_loader import YamlDocument
-from test_pioneer.variables.expansion import LITERAL_KEYS, env_problem, variable_name
+from test_pioneer.variables.expansion import LITERAL_KEYS, env_problem, holds_expression, variable_name
 from test_pioneer.variables.expressions import SECRETS, ExpressionError, has_expression, references
 
 _STEPS: YamlPath = ("jobs", "steps")
@@ -22,8 +22,13 @@ class _Names:
 
     def with_block(self, block: object) -> _Names:
         """Return the names once an ``env`` mapping is added."""
-        added = {variable_name(name) for name in block if isinstance(name, str)} if isinstance(block, dict) else set()
-        return _Names(self.secrets, self.env | added)
+        return _Names(self.secrets, self.env | env_names(block))
+
+
+def env_names(block: object) -> frozenset[str]:
+    """Return the variables that an ``env`` mapping sets."""
+    names = block if isinstance(block, dict) else ()
+    return frozenset(variable_name(name) for name in names if isinstance(name, str))
 
 
 class _VariableRules:
@@ -38,10 +43,10 @@ class _VariableRules:
         line, column = self._document.position(path, on_key)
         return Diagnostic(severity, code, message, path, line, column)
 
-    def check(self, data: Mapping[object, object]) -> Iterator[Diagnostic]:
-        """Yield the problems of the whole workflow."""
+    def check(self, data: Mapping[object, object], inherited: frozenset[str]) -> Iterator[Diagnostic]:
+        """Yield the problems of the whole workflow; ``inherited`` are variables from outside it."""
         environ = frozenset(variable_name(name) for name in os.environ)
-        machine = _Names(environ, environ)
+        machine = _Names(environ, environ | inherited)
         yield from self._check_env(data.get("env"), ("env",), machine)
         names = machine.with_block(data.get("env"))
         for key, value in data.items():
@@ -58,7 +63,7 @@ class _VariableRules:
         own = names.with_block(step.get("env"))
         for key, value in step.items():
             where = path + (str(key),)
-            if key in LITERAL_KEYS and has_expression(value):
+            if key in LITERAL_KEYS and holds_expression(value):
                 yield self._problem(Severity.ERROR, "invalid-expression",
                                     f"an expression cannot be used in '{key}'", where)
             elif key != "env":
@@ -101,6 +106,11 @@ class _VariableRules:
                                     "not start without it", path)
 
 
-def check_variables(document: YamlDocument) -> list[Diagnostic]:
-    """Return the problems with the variables of a parsed workflow."""
-    return list(_VariableRules(document).check(document.data)) if isinstance(document.data, dict) else []
+def check_variables(document: YamlDocument, inherited: Iterable[str] = ()) -> list[Diagnostic]:
+    """Return the problems with the variables of a parsed workflow.
+
+    ``inherited`` are the variables that the workflows including this one set.
+    """
+    if not isinstance(document.data, dict):
+        return []
+    return list(_VariableRules(document).check(document.data, frozenset(inherited)))

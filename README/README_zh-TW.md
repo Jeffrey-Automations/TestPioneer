@@ -16,10 +16,11 @@
 - **流程驗證** - 執行前先以具版本的 JSON Schema 與 lint 規則檢查流程
 - **平行執行** - 使用不同 Runner 同時執行多個測試腳本
 - **執行產物** - 每次執行都有一個 ID；失敗的 Runner 其輸出、結束代碼與檔案都會保留
-- **單一報告** - 所有 Runner 的結果合併成一份 JSON 與 HTML 報告，並可選擇輸出 JUnit XML
+- **單一報告** - 所有 Runner 的結果合併成一份 JSON 與 HTML 報告，並可選擇輸出 JUnit XML 與供 CI 工作頁面顯示的 Markdown 摘要
 - **影片錄製** - 內建測試過程錄影功能，方便除錯
 - **流程控制** - 可為單一步驟或整個流程設定時限、等待服務就緒，並讓指定步驟在失敗後仍會執行
 - **變數與機密** - 由環境變數取值，機密值在日誌、報告與產物中都會被遮蔽
+- **重用與挑選** - 引入其他檔案的步驟，並可只執行帶有指定標籤的步驟
 - **程序管理** - 啟動/終止外部程式，支援 stdout/stderr 重新導向
 - **跨平台** - 支援 Windows、macOS 及 Linux（Python 3.11+）
 
@@ -275,19 +276,20 @@ create_template_dir()
 | `artifacts_path` | Directory that receives `<run-id>/` (default `artifacts`) |
 | `keep_artifacts` | `on_failure` (default), `always` or `never` |
 | `report_path` | Directory of the consolidated report (default `report`) |
-| `report_formats` | Any of `json`, `html`, `junit` (default `json`, `html`); an empty list writes no report |
+| `report_formats` | Any of `json`, `html`, `junit`, `markdown` (default `json`, `html`); an empty list writes no report |
 | `timeout` | Seconds the whole workflow may take (no limit by default) |
 | `env` | Environment variables of every runner and program the workflow starts |
 
 ### 步驟類型
 
-每個步驟都有 `name` 與一個動作鍵。每個步驟也都能設定 `continue_on_error: true`（失敗時繼續往下執行）與 `always_run: true`（先前的步驟失敗或流程逾時後仍會執行）。
+每個步驟都有 `name` 與一個動作鍵。每個步驟也都能設定 `continue_on_error: true`（失敗時繼續往下執行）與 `always_run: true`（先前的步驟失敗或流程逾時後仍會執行）。`tags: [smoke]` 為步驟加上標籤，供 `run --tags` 與 `run --skip_tags` 挑選；沒有標籤的步驟一律執行。
 
 | 動作鍵 | 其他鍵 | 作用 |
 |------------|------------|--------------|
+| `include` | `env` | Takes the steps of another workflow file |
 | `run` | `with` (required), `artifacts`, `timeout`, `isolated`, `env` | Runs one JSON action file with one runner |
 | `run_folder` | `with` (required), `artifacts`, `timeout`, `isolated`, `env` | Runs every `*.json` file of a folder, in name order |
-| `parallel_run` | `runners`, `scripts`, `executor_path`, `artifacts`; `timeout`, `env` beside it | Starts one process per script, one runner per script, and waits for all of them |
+| `parallel_run` | `runners`, `scripts`, `executor_path`, `artifacts`, `max_parallel`; `timeout`, `env` beside it | Starts one process per script, one runner per script, and waits for all of them |
 | `open_url` | `url_open_method` (`open`, `open_new`, `open_new_tab`) | Opens a URL in the default browser |
 | `download_file` | `file_path` (required) | Downloads a file |
 | `wait` | | Waits the given number of seconds |
@@ -318,7 +320,7 @@ jobs:
 
 | 命令 | 結束代碼 |
 |---------|-------------|
-| `python -m test_pioneer run FILE [--run_id ID] [--artifacts_path DIR] [--keep_artifacts on_failure\|always\|never] [--report_path DIR] [--report_formats json,html,junit\|none]` | 0 when the run passed, 1 when it did not |
+| `python -m test_pioneer run FILE [--run_id ID] [--artifacts_path DIR] [--keep_artifacts on_failure\|always\|never] [--report_path DIR] [--report_formats json,html,junit,markdown\|none] [--tags TAGS] [--skip_tags TAGS]` | 0 when the run passed, 1 when it did not |
 | `python -m test_pioneer validate FILE... [--format text\|json] [--strict] [--base_dir DIR] [--no_file_check]` | 1 on an error (or a warning with `--strict`); `-` reads one workflow from standard input |
 | `python -m test_pioneer schema` | Prints the workflow JSON Schema |
 | `python -m test_pioneer -e FILE` | Executes the workflow and always exits 0 (the earlier behaviour) |
@@ -359,7 +361,7 @@ test_pioneer/
 ├── validation/         # YAML loader and lint rules
 ├── variables/          # expressions, env and masked secrets
 ├── artifacts/          # run IDs, artifact collection and keep policy
-├── report/             # consolidated JSON, HTML and JUnit reports
+├── report/             # consolidated JSON, HTML, JUnit and Markdown reports
 ├── process/            # programs started by open_program
 └── project/            # create_template_dir starter project
 schema/testpioneer.schema.json   # published workflow schema
@@ -391,6 +393,8 @@ test/                   # tests
 | `api-runner` | [APITestka](https://github.com/Jeffrey-Automations/APITestka) | REST API 測試 |
 | `load-runner` | [LoadDensity](https://github.com/Jeffrey-Automations/LoadDensity) | 負載與壓力測試 |
 | `file-runner` | [FileAutomation](https://github.com/Jeffrey-Automations/FileAutomation) | 檔案、壓縮檔與雲端儲存操作（`FA_*`） |
+
+已安裝的套件也能加入自己的 Runner，請見 [Runner](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/runners.rst)。
 
 ## 安全性
 

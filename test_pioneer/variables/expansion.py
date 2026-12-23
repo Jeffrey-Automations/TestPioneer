@@ -15,9 +15,25 @@ from test_pioneer.utils.exception.exceptions import YamlException
 from test_pioneer.variables.expressions import SECRETS, VARIABLE_NAME, Reference, expand, has_expression
 
 # Names, by which steps refer to each other and to the programs they open.
-LITERAL_KEYS: tuple[str, ...] = ("name", "close_program")
+# ``include`` and ``tags`` decide which steps there are, before a variable is looked up.
+LITERAL_KEYS: tuple[str, ...] = ("name", "close_program", "include", "tags")
 # The steps that start something which can read an environment.
 ENV_ACTIONS: tuple[str, ...] = tuple(action.key for action in ACTIONS if "env" in action.fields)
+
+
+class EnvLayers(tuple[object, ...]):
+    """The ``env`` mappings that apply to an included step, outermost first."""
+
+
+def env_layers(step: Mapping[str, object]) -> tuple[object, ...]:
+    """Return the ``env`` mappings of a step: its own, after those of the files that include it."""
+    env = step.get("env")
+    return env if isinstance(env, EnvLayers) else (env,)
+
+
+def holds_expression(value: object) -> bool:
+    """True when a text, or a text in a list, holds an expression."""
+    return any(has_expression(item) for item in value) if isinstance(value, list) else has_expression(value)
 
 
 def variable_name(name: str) -> str:
@@ -135,12 +151,13 @@ class _Workflow:
         """Expand one step with the workflow's variables and its own."""
         if not isinstance(step, dict):
             return step
-        own = self._expander(self.shared).environment(step.get("env"), path + ("env",))
-        added = {**self.shared, **own}
+        added = self.shared
+        for layer in env_layers(step):
+            added = {**added, **self._expander(added).environment(layer, path + ("env",))}
         expander = self._expander(added)
         result: dict[str, object] = {}
         for key, value in step.items():
-            if key in LITERAL_KEYS and has_expression(value):
+            if key in LITERAL_KEYS and holds_expression(value):
                 raise YamlException(f"{format_path(path + (key,))}: an expression cannot be used here")
             if key != "env":
                 result[key] = expander.value(value, path + (str(key),))
@@ -172,6 +189,11 @@ def _jobs(workflow: _Workflow, jobs: object) -> object:
     result = workflow.fields({key: value for key, value in jobs.items() if key != "steps"}, ("jobs",))
     if "steps" in jobs:
         steps = jobs["steps"]
-        result["steps"] = [workflow.step(step, ("jobs", "steps", index)) for index, step in enumerate(steps)] \
+        result["steps"] = [workflow.step(step, _step_path(step)) for step in steps] \
             if isinstance(steps, list) else steps
     return result
+
+
+def _step_path(step: object) -> YamlPath:
+    """Name a step in an error: its index says little once other files are included."""
+    return (f"step {step.get('name')!r}",) if isinstance(step, dict) else ()

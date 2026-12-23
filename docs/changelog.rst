@@ -12,7 +12,12 @@ Unreleased
 - Variables: ``${{ env.NAME }}``, with an optional default, and ``env`` for a step or the whole workflow
   (:doc:`variables`)
 - Secrets: ``${{ secrets.NAME }}``, masked in logs, reports and artifacts, as every ``password`` is
-- The workflow schema is version 1.2.0
+- ``include`` takes the steps of another workflow file (:doc:`step-types`)
+- ``tags`` on a step, with ``--tags`` and ``--skip_tags`` for ``python -m test_pioneer run`` and in ``RunOptions``
+- ``max_parallel`` limits how many scripts of a ``parallel_run`` step run at the same time
+- Report format ``markdown``: a short summary for a CI job page (:doc:`reports`)
+- Installed packages can add runners (:doc:`runners`)
+- The workflow schema is version 1.3.0
 - A program started by ``open_program`` no longer hangs once it has printed more than a pipe holds
 - ``python -m test_pioneer run`` closes the programs its workflow left open
   (``RunOptions(close_programs=True)`` in Python)

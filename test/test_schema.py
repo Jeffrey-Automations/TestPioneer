@@ -6,10 +6,9 @@ import pytest
 
 from test_pioneer import get_yaml_schema
 from test_pioneer.executor.pioneer_executor import _STEP_HANDLERS
-from test_pioneer.executor.run.parallel_run import _BASE_RUNNER_COMMANDS
-from test_pioneer.runner.registry import OPTIONAL_RUNNERS, RUNNER_NAMES, RUNNER_PACKAGES
+from test_pioneer.runner.registry import RUNNER_NAMES
 from test_pioneer.schema import SCHEMA_VERSION
-from test_pioneer.schema.spec import ACTION_KEYS, ACTIONS, STEP_FIELDS, STEP_KEYS
+from test_pioneer.schema.spec import ACTION_KEYS, ACTIONS, INCLUDE, STEP_FIELDS, STEP_KEYS
 from test_pioneer.validation.schema_validator import ANNOTATION_KEYWORDS, CONSTRAINT_KEYWORDS
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -84,7 +83,7 @@ class TestSchemaContent:
 
     def test_report_formats_are_an_enumerated_list(self):
         formats = get_yaml_schema()["properties"]["report_formats"]
-        assert formats["items"]["enum"] == ["json", "html", "junit"]
+        assert formats["items"]["enum"] == ["json", "html", "junit", "markdown"]
 
     def test_every_field_belongs_to_an_action(self):
         used = {name for action in ACTIONS for name in action.fields}
@@ -102,12 +101,8 @@ class TestBuiltInValidatorCoversTheSchema:
 
 class TestSpecMatchesTheExecutor:
     def test_actions_are_the_executor_handlers_in_dispatch_order(self):
-        assert tuple(_STEP_HANDLERS) == ACTION_KEYS
-
-    def test_parallel_run_starts_every_core_runner_package(self):
-        expected = {name: package for name, package in RUNNER_PACKAGES.items() if name not in OPTIONAL_RUNNERS}
-        assert _BASE_RUNNER_COMMANDS == expected
-        assert set(OPTIONAL_RUNNERS) == {"gui-runner"}
+        # An include is replaced by the steps of its file, so it has no handler.
+        assert (INCLUDE, *_STEP_HANDLERS) == ACTION_KEYS
 
 
 def test_schema_is_valid_for_the_reference_implementation():

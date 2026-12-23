@@ -11,8 +11,9 @@ import os
 import subprocess
 import sys
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
+from itertools import islice
 from pathlib import Path
 from typing import BinaryIO
 
@@ -113,17 +114,36 @@ def _stop_all(running: list[RunnerProcess], status: Status, message: str) -> Non
         child.stop(status, message)
 
 
-def wait_for_processes(children: Sequence[RunnerProcess], deadline: Deadline | None = None) -> bool:
-    """Wait until every process has ended. False when ``deadline`` passed first; the rest is stopped."""
-    running = list(children)
-    for child in running:
+def _start_more(children: Iterator[RunnerProcess], room: int | None) -> list[RunnerProcess]:
+    """Take up to ``room`` processes, or all of them, from ``children``."""
+    started = list(islice(children, room))
+    for child in started:
         process_manager.add_process(child.process)
+    return started
+
+
+def wait_for_processes(children: Iterable[RunnerProcess], deadline: Deadline | None = None,
+                       limit: int | None = None) -> bool:
+    """Wait until every process has ended. False when ``deadline`` passed first; the rest is stopped.
+
+    ``children`` can start each process when it is asked for it; with a ``limit`` it is asked for
+    the next one only while fewer than that many are running.
+    """
+    source = iter(children)
+    running: list[RunnerProcess] = []
+    more = True
     try:
-        while running := _collect_finished(running):
+        while running or more:
             if deadline is not None and deadline.expired():
                 _stop_all(running, Status.ERROR, deadline.message)
                 return False
-            time.sleep(_POLL_SECONDS)
+            room = None if limit is None else limit - len(running)
+            started = _start_more(source, room)
+            more = more and len(started) == room
+            running += started
+            if running:
+                time.sleep(_POLL_SECONDS)
+            running = _collect_finished(running)
     except BaseException:
         # The wait was interrupted: do not leave runners behind.
         _stop_all(running, Status.CANCELLED, "interrupted")

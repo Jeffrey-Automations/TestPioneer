@@ -88,7 +88,7 @@ class TestExpansion:
         assert block["scripts"][1] is block["scripts"]
 
     @pytest.mark.parametrize(("step", "message"), [
-        ({"open_url": "${{ env.ABSENT }}"}, r"jobs\.steps\[0\]\.open_url: the environment variable ABSENT is not set"),
+        ({"open_url": "${{ env.ABSENT }}"}, r"step 'a'\.open_url: the environment variable ABSENT is not set"),
         ({"open_url": "${{ secrets.ABSENT }}"}, "the environment variable ABSENT is not set"),
         ({"open_url": "${{ github.sha }}"}, "unsupported expression"),
         ({"open_url": "${{ env.A"}, "does not end with"),
@@ -178,8 +178,6 @@ class TestRun:
         monkeypatch.setenv("API_TOKEN", HIDDEN)
         action = {"run": "case.json", "with": "fake-runner"} if extra else \
             {"parallel_run": {"runners": ["fake-runner"], "scripts": ["case.json"]}}
-        if not extra:
-            monkeypatch.setitem(_base_commands(), "fake-runner", "fake_runner")
         workflow = _steps({"name": "api", **action, **extra, "env": {"MODE": "step"}},
                           {"name": "web", "open_program": f"no-such-program {HIDDEN}", "continue_on_error": True},
                           env={"TOKEN": "${{ secrets.API_TOKEN }}", "MODE": "top"}, pioneer_log="pioneer.log")
@@ -225,11 +223,6 @@ class TestRun:
         with masked(["token"]), caplog.at_level(logging.DEBUG, logger="TestPioneer"):
             logger.debug("value: %s", "token")
         assert caplog.messages == ["value: ***"]
-
-
-def _base_commands() -> dict:
-    from test_pioneer.executor.run import parallel_run
-    return parallel_run._BASE_RUNNER_COMMANDS
 
 
 @pytest.mark.parametrize(("body", "codes"), [

@@ -16,10 +16,11 @@ A YAML-driven automation test framework for CI/CD pipelines, supporting GUI, Web
 - **Workflow validation** - Check a workflow against a versioned JSON Schema and lint rules before anything runs
 - **Parallel execution** - Run multiple test scripts concurrently with different runners
 - **Run artifacts** - Every run has an ID; the output, exit code and files of each runner that fails are kept
-- **One report** - The results of every runner are merged into a single JSON and HTML report, with optional JUnit XML
+- **One report** - The results of every runner are merged into a single JSON and HTML report, with optional JUnit XML and a Markdown summary for the CI job page
 - **Video recording** - Optional screen recording of a run (`recording_path`, needs the `gui` extra)
 - **Flow control** - Time limits for a step or the whole workflow, waiting until a service is ready, and steps that run even after a failure
 - **Variables and secrets** - Values from environment variables, with secrets masked in logs, reports and artifacts
+- **Reuse and selection** - Include steps from other files, and run only the steps with a given tag
 - **Process management** - Launch/terminate external programs with stdout/stderr redirection
 - **Cross-platform** - Windows, macOS, and Linux (Python 3.11+)
 
@@ -275,19 +276,20 @@ create_template_dir()
 | `artifacts_path` | Directory that receives `<run-id>/` (default `artifacts`) |
 | `keep_artifacts` | `on_failure` (default), `always` or `never` |
 | `report_path` | Directory of the consolidated report (default `report`) |
-| `report_formats` | Any of `json`, `html`, `junit` (default `json`, `html`); an empty list writes no report |
+| `report_formats` | Any of `json`, `html`, `junit`, `markdown` (default `json`, `html`); an empty list writes no report |
 | `timeout` | Seconds the whole workflow may take (no limit by default) |
 | `env` | Environment variables of every runner and program the workflow starts |
 
 ### Step types
 
-Every step has a `name` and one action key. Every step also takes `continue_on_error: true`, to go on when it fails, and `always_run: true`, to run after an earlier step failed or the workflow timed out.
+Every step has a `name` and one action key. Every step also takes `continue_on_error: true`, to go on when it fails, and `always_run: true`, to run after an earlier step failed or the workflow timed out. `tags: [smoke]` labels a step for `run --tags` and `run --skip_tags`; a step without tags always runs.
 
 | Action key | Other keys | What it does |
 |------------|------------|--------------|
+| `include` | `env` | Takes the steps of another workflow file |
 | `run` | `with` (required), `artifacts`, `timeout`, `isolated`, `env` | Runs one JSON action file with one runner |
 | `run_folder` | `with` (required), `artifacts`, `timeout`, `isolated`, `env` | Runs every `*.json` file of a folder, in name order |
-| `parallel_run` | `runners`, `scripts`, `executor_path`, `artifacts`; `timeout`, `env` beside it | Starts one process per script, one runner per script, and waits for all of them |
+| `parallel_run` | `runners`, `scripts`, `executor_path`, `artifacts`, `max_parallel`; `timeout`, `env` beside it | Starts one process per script, one runner per script, and waits for all of them |
 | `open_url` | `url_open_method` (`open`, `open_new`, `open_new_tab`) | Opens a URL in the default browser |
 | `download_file` | `file_path` (required) | Downloads a file |
 | `wait` | | Waits the given number of seconds |
@@ -318,7 +320,7 @@ jobs:
 
 | Command | Exit status |
 |---------|-------------|
-| `python -m test_pioneer run FILE [--run_id ID] [--artifacts_path DIR] [--keep_artifacts on_failure\|always\|never] [--report_path DIR] [--report_formats json,html,junit\|none]` | 0 when the run passed, 1 when it did not |
+| `python -m test_pioneer run FILE [--run_id ID] [--artifacts_path DIR] [--keep_artifacts on_failure\|always\|never] [--report_path DIR] [--report_formats json,html,junit,markdown\|none] [--tags TAGS] [--skip_tags TAGS]` | 0 when the run passed, 1 when it did not |
 | `python -m test_pioneer validate FILE... [--format text\|json] [--strict] [--base_dir DIR] [--no_file_check]` | 1 on an error (or a warning with `--strict`); `-` reads one workflow from standard input |
 | `python -m test_pioneer schema` | Prints the workflow JSON Schema |
 | `python -m test_pioneer -e FILE` | Executes the workflow and always exits 0 (the earlier behaviour) |
@@ -359,7 +361,7 @@ test_pioneer/
 ├── validation/         # YAML loader and lint rules
 ├── variables/          # expressions, env and masked secrets
 ├── artifacts/          # run IDs, artifact collection and keep policy
-├── report/             # consolidated JSON, HTML and JUnit reports
+├── report/             # consolidated JSON, HTML, JUnit and Markdown reports
 ├── process/            # programs started by open_program
 └── project/            # create_template_dir starter project
 schema/testpioneer.schema.json   # published workflow schema
@@ -391,6 +393,8 @@ The full documentation is in [`docs/`](https://github.com/Jeffrey-Automations/Te
 | `api-runner` | [APITestka](https://github.com/Jeffrey-Automations/APITestka) | REST API testing |
 | `load-runner` | [LoadDensity](https://github.com/Jeffrey-Automations/LoadDensity) | Load & stress testing |
 | `file-runner` | [FileAutomation](https://github.com/Jeffrey-Automations/FileAutomation) | File, archive and cloud-storage actions (`FA_*`) |
+
+An installed package can add its own runner; see [Runners](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/runners.rst).
 
 ## Security
 

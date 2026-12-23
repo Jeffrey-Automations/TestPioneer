@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import copy
 
-from test_pioneer.runner.registry import RUNNER_NAMES
+from test_pioneer.runner.registry import runner_names
 from test_pioneer.schema.spec import (
     ACTIONS,
     COMMON_FIELDS,
@@ -19,7 +19,7 @@ from test_pioneer.schema.spec import (
 
 # Bump the minor part for a backward-compatible addition, the major part when a workflow that
 # used to validate no longer does.
-SCHEMA_VERSION = "1.2.0"
+SCHEMA_VERSION = "1.3.0"
 SCHEMA_DRAFT = "https://json-schema.org/draft/2020-12/schema"
 SCHEMA_ID = ("https://raw.githubusercontent.com/Integration-Automation/TestPioneer/main/"
              "schema/testpioneer.schema.json")
@@ -74,6 +74,11 @@ def _parallel_run_schema() -> JsonSchema:
                 "items": artifact_patterns("Files or folders written by the runner at this position."),
                 "description": "What each runner writes, one list of patterns per script. Same length as scripts.",
             },
+            "max_parallel": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "How many scripts may run at the same time. All of them by default.",
+            },
         },
     }
 
@@ -97,7 +102,10 @@ def _wait_for_schema() -> JsonSchema:
 
 
 def build_schema() -> JsonSchema:
-    """Return a new copy of the workflow JSON Schema (draft 2020-12)."""
+    """Return a new copy of the workflow JSON Schema (draft 2020-12).
+
+    The runners are the built-in ones and those that installed packages add.
+    """
     properties: JsonSchema = {key: dict(schema) for key, schema in TOP_LEVEL_FIELDS.items()}
     properties["jobs"] = {
         "type": "object",
@@ -125,7 +133,7 @@ def build_schema() -> JsonSchema:
         "$defs": {
             "runner": {
                 "type": "string",
-                "enum": list(RUNNER_NAMES),
+                "enum": list(runner_names()),
                 "description": "Runner that executes a JSON action file.",
             },
             "step": _step_schema(),

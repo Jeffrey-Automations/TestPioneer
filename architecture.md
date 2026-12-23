@@ -18,7 +18,7 @@ File logging and screen recording are optional. A workflow can also be checked w
 it: against a versioned JSON Schema and a set of lint rules, with diagnostics located by line and
 column. Every execution is a run with an ID; it returns a normalized result and keeps the
 artifacts of the runner executions that did not pass. The runners' own reports are read into
-that result, and one consolidated report (JSON, HTML, optional JUnit XML) is written per run.
+that result, and one consolidated report (JSON, HTML, optional JUnit XML and Markdown) is written per run.
 
 ## 2. Layers and directories
 
@@ -31,10 +31,11 @@ that result, and one consolidated report (JSON, HTML, optional JUnit XML) is wri
 | `test_pioneer/variables/` | `expressions.py`: the `${{ env.NAME }}` / `${{ secrets.NAME }}` syntax. `expansion.expand_workflow`: fills them into the parsed workflow and gives every step that starts something the combined `env`. `secrets.py`: `masked` (the secrets of a run), `mask`, `SecretMask` |
 | `test_pioneer/validation/` | `yaml_loader.load_yaml` (safe parse that keeps the line and column of every key and value), `schema_validator.check_schema` (built-in validator for the keywords the schema uses), `linter.run_lint_rules` (semantic rules), `variable_rules.check_variables` (expressions, `env`, plain-text passwords), `api.validate_yaml` / `lint_yaml` |
 | `test_pioneer/models/` | `diagnostic.py`: `Diagnostic`, `ValidationResult`, `Severity`. `result.py`: the normalized run result (`RunResult`, `StepResult`, `RunnerResult`, `Artifact`, `Status`) |
-| `test_pioneer/runner/` | `adapter.py`: the `RunnerAdapter` protocol and `ModuleRunner` (a package started as `python -m <package> --execute_file <script>`, with the reader of its report format). `registry.py`: `RUNNERS`, one adapter per `with:` tag, read by the schema, the linter, `parallel_run` and the run session; `find_runner` |
+| `test_pioneer/runner/` | `adapter.py`: the `RunnerAdapter` protocol and `ModuleRunner` (a package started as `python -m <package> --execute_file <script>`, with the reader of its report format). `registry.py`: `RUNNERS`, one adapter per `with:` tag, read by the schema, the linter, `parallel_run` and the run session; `find_runner`. `plugins.py`: runners that installed packages add through the entry-point group `test_pioneer.runners` |
 | `test_pioneer/artifacts/` | `context.py`: the two environment variable names, the keep policies, run ID creation and checking. `store.py`: `ArtifactStore`, the directory tree of one run (runner directories, execution log, manifest, removal). `capture.py`: copies in-process output and sub-process logs without threads. `collect.py`: copies the files a step declares with `artifacts:` into its runner directory. `session.py`: `RunSession`, `RunOptions`, `current_session`, `in_process_runner` |
-| `test_pioneer/report/` | `readers.py`: `ReportReader` and `RecordPairReader`, which turn a runner's `*_success.json` / `*_failure.json` pair into `CaseResult`s. `repeats.py`: `in_process_records`, which drops from an in-process report the records an earlier call of the same runner already reported. `formats.py`: format names, default location and file names. `html_report.py`, `junit_report.py`: renderers. `service.py`: `write_reports` |
-| `test_pioneer/executor/pioneer_executor.py` | `execute_yaml`: loads YAML (`yaml.safe_load`), fills in the variables, opens a `RunSession`, dispatches each step through `_STEP_HANDLERS` and returns the `RunResult` |
+| `test_pioneer/report/` | `readers.py`: `ReportReader` and `RecordPairReader`, which turn a runner's `*_success.json` / `*_failure.json` pair into `CaseResult`s. `repeats.py`: `in_process_records`, which drops from an in-process report the records an earlier call of the same runner already reported. `formats.py`: format names, default location and file names. `html_report.py`, `junit_report.py`, `markdown_report.py`: renderers. `service.py`: `write_reports` |
+| `test_pioneer/executor/pioneer_executor.py` | `execute_yaml`: gets the steps from `plan_workflow`, fills in the variables, opens a `RunSession`, dispatches each step through `_STEP_HANDLERS` and returns the `RunResult` |
+| `test_pioneer/executor/workflow_file.py` | `plan_workflow`: reads the workflow, replaces `include` steps by the steps of their files and leaves out steps by their tags |
 | `test_pioneer/executor/step_flow.py` | `StepFlow`: which steps run after a failure or a timeout (`continue_on_error`, `always_run`), and when an exception of a step is raised. `check_flow_settings` refuses unusable values before anything runs |
 | `test_pioneer/executor/run/` | `executor_run.run` (one JSON file), `executor_run_folder.run_folder` (every `*.json` in a folder), `parallel_run.parallel_run` (subprocesses), `isolated_run.run_isolated` (`run` and `run_folder` as sub-processes: a step with a time limit or `isolated: true`), `runner_process.py` (one runner sub-process: its environment, log files and exit code; `wait_for_processes`, which also enforces a deadline), `utils.select_with_runner` (maps `with:` tags to runners), `process_manager.py` (tracks parallel subprocesses) |
 | `test_pioneer/executor/file/file_processing.py` | `download_file` and `unzip_zipfile` steps, delegated to `automation_file` |
@@ -56,8 +57,9 @@ that result, and one consolidated report (JSON, HTML, optional JUnit XML) is wri
 - **Python**: `from test_pioneer import execute_yaml, create_template_dir`. Call
   `execute_yaml(stream, yaml_type="File", options=None)` with a path, or with `yaml_type="String"`
   and inline YAML. It returns a `RunResult`; `RunOptions(run_id, artifacts_path, keep_artifacts,
-  report_path, report_formats)` overrides the workflow's own settings, and `close_programs=True`
-  closes at the end the programs that the run opened and no step closed.
+  report_path, report_formats)` overrides the workflow's own settings, `close_programs=True`
+  closes at the end the programs that the run opened and no step closed, and `tags` / `skip_tags`
+  select steps.
   `validate_yaml` (syntax and schema) and `lint_yaml` (the same plus the lint rules) take the same
   two arguments and return a `ValidationResult`; `load_yaml` returns the parsed `YamlDocument` and
   `get_yaml_schema` the schema as a dict.
@@ -66,7 +68,7 @@ that result, and one consolidated report (JSON, HTML, optional JUnit XML) is wri
     unless an exception is raised, whatever the steps did;
   - `python -m test_pioneer run [--run_id ID] [--artifacts_path DIR]
     [--keep_artifacts {on_failure,always,never}] [--report_path DIR] [--report_formats FORMATS]
-    <file.yml>` executes one and exits 0 when the run passed, 1 when it did not. Programs the
+    [--tags TAGS] [--skip_tags TAGS] <file.yml>` executes one and exits 0 when the run passed, 1 when it did not. Programs the
     workflow left open are closed when it ends; with `-e` and `execute_yaml` they keep running;
   - `python -m test_pioneer validate [--format {text,json}] [--strict] [--base_dir DIR]
     [--no_file_check] <file.yml>...` checks workflows without executing them and exits 1 on an
@@ -77,7 +79,7 @@ that result, and one consolidated report (JSON, HTML, optional JUnit XML) is wri
 - **YAML contract**:
   - optional top-level keys `pioneer_log` (log file path), `recording_path` (needs `je_auto_control`),
     `artifacts_path` (default `artifacts`), `keep_artifacts` (`on_failure`, `always`, `never`),
-    `report_path` (default `report`), `report_formats` (list of `json`, `html`, `junit`) and
+    `report_path` (default `report`), `report_formats` (list of `json`, `html`, `junit`, `markdown`),
     `timeout` (seconds for the whole workflow) and `env` (environment variables of what it starts);
   - required `jobs.steps`, a list where each step has a unique `name` and one of `run`, `run_folder`,
     `open_url`, `download_file` (+ `file_path`), `wait`, `wait_for`, `open_program`, `close_program`,
@@ -86,9 +88,11 @@ that result, and one consolidated report (JSON, HTML, optional JUnit XML) is wri
   - `run` and `run_folder` take an optional `artifacts` list of file patterns, and `parallel_run`
     one such list per script;
   - `timeout` (seconds) on `run`, `run_folder`, `parallel_run` and `wait_for`; `isolated` on `run` and
-    `run_folder`; `continue_on_error` and `always_run` on every step; `env` on the steps that start something;
+    `run_folder`; `continue_on_error`, `always_run` and `tags` on every step; `env` on the steps that
+    start something; `max_parallel` in `parallel_run`;
+  - `include` in place of an action: the steps of another workflow file;
   - `${{ env.NAME }}`, `${{ env.NAME || 'text' }}` and `${{ secrets.NAME }}` in every text value except
-    `name` and `close_program`;
+    `name`, `close_program`, `include` and `tags`;
   - the same contract is published as a JSON Schema, `schema/testpioneer.schema.json`.
 - **PyPI packages**: `test_pioneer` (stable) and `test_pioneer_dev` (dev channel), both published by CI.
   - Stable: a push to `main` runs `publish.yml`, which bumps `pyproject.toml`, tags and uploads.
@@ -109,7 +113,7 @@ that result, and one consolidated report (JSON, HTML, optional JUnit XML) is wri
 **YAML → steps**
 
 ```
-python -m test_pioneer -e file.yml → execute_yaml → _load_yaml (yaml.safe_load, must be a dict)
+python -m test_pioneer -e file.yml → execute_yaml → plan_workflow (yaml.safe_load, must be a dict; include, tags)
   → expand_workflow (every ${{ }} of the parsed data; a variable that is not set raises here)
   → masked(secrets) around everything below
   → set_logger (pioneer_log) → RunSession (run ID, keep policy, artifact directory)
@@ -141,7 +145,8 @@ end → collect_files (the step's artifacts: patterns, files changed since the r
 __exit__ → close_programs: programs opened by this run and still open are closed
   → run status = worst step status → on_failure: a passed run is removed entirely, a
   failed one keeps testpioneer/ and the runners that did not pass
-  → mask_result → write_reports (<report_path>/testpioneer-report.{json,html}, testpioneer-junit.xml)
+  → mask_result → write_reports (<report_path>/testpioneer-report.{json,html}, testpioneer-junit.xml,
+    testpioneer-summary.md)
   → manifest.json
 ```
 
@@ -187,8 +192,8 @@ select_with_runner → _build_runner_dict (sets LOCUST_SKIP_MONKEY_PATCH=1, then
 **`parallel_run` step (subprocess)**
 
 ```
-_BASE_RUNNER_COMMANDS (+ gui-runner → je_auto_control) → for each (runner, script):
-  RUNNERS[runner].command(python, script) = [python, "-m", <package>, "--execute_file", <script>]
+for each (runner, script), at most max_parallel at a time:
+  find_runner(runner).command(python, script) = [python, "-m", <package>, "--execute_file", <script>]
   → start_runner_process: Popen with the step's env and the two variables in the environment and
     stdout / stderr written to the runner directory → process_manager
   → wait_for_processes (0.1 s): copy new log bytes to the console, record each exit code
@@ -214,7 +219,9 @@ the step and the run `failed`.
      `python -m test_pioneer schema > schema/testpioneer.schema.json`.
   5. Add `test/test_<area>.py`.
   6. Document it in `docs/step-types.rst`.
-- **New runner (`with:` tag)**:
+- **Runner in another package**: an entry point in the group `test_pioneer.runners`
+  (`docs/runners.rst`). Nothing changes here.
+- **New built-in runner (`with:` tag)**:
   1. Add a `ModuleRunner(tag, package)` to `RUNNERS` (`runner/registry.py`); `parallel_run`, the
      schema's runner enum and the linter read it. Pass `optional=True` when the package comes
      from an extra, and `report=` with the reader of its report format. A runner with another
@@ -269,6 +276,10 @@ the step and the run `failed`.
   writes no report) and je_auto_control 0.0.229. These are the dependency floors in
   `pyproject.toml` and `dev.toml`; do not lower them. An in-process call (`run`, `run_folder`) has
   no exit status, so a failed action is seen there only through the runner's report.
+- **Runner plugins**, offered to any package: the entry-point group `test_pioneer.runners`, the
+  `RunnerAdapter` protocol, `ModuleRunner(name, package, optional=False, report=None)` and
+  `ReportReader` / `ParsedReport` / `RecordPairReader` (`docs/runners.rst`). Renaming one breaks
+  installed plugins.
 - **Runner report format**, relied on here and owned by the runner packages: the pair
   `<name>_success.json` / `<name>_failure.json`, each an object of `Success_TestN` /
   `Failure_TestN` records, written by `AT_generate_json_report`, `WR_generate_json_report`,
@@ -285,7 +296,7 @@ the step and the run `failed`.
   - the directory layout `runners/<runner>/<nn>-<step>/` with `stdout.log` and `stderr.log`;
   - `python -m test_pioneer run`: exit status 0 (passed) or 1, and its summary lines;
   - `<report_path>/testpioneer-report.json` (the same `RunResult.to_dict()`),
-    `testpioneer-report.html` and `testpioneer-junit.xml`, documented in `docs/reports.rst`.
+    `testpioneer-report.html`, `testpioneer-junit.xml` and `testpioneer-summary.md`, documented in `docs/reports.rst`.
 - **Validation contract**, offered to editors and UIs (PyBreeze is the intended consumer):
   - `schema/testpioneer.schema.json`, at that path and under the `$id` URL it declares. Its
     `version` follows `SCHEMA_VERSION`: a minor bump adds something, a major bump is for a
