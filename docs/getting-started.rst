@@ -301,13 +301,26 @@ An editor can also check text that is not saved yet: ``python -m test_pioneer va
 json -`` reads the workflow from standard input and prints its problems with line and column
 (:doc:`validation`).
 
-A starter ``.TestPioneer`` directory with a sample YAML file is created with:
+A starter project, whose workflow runs as it is, is created in ``.TestPioneer`` with:
 
-.. code-block:: python
+.. code-block:: bash
 
-   from test_pioneer import create_template_dir
+   python -m test_pioneer init
 
-   create_template_dir()
+One command can run several workflows, one after the other:
+
+.. code-block:: bash
+
+   python -m test_pioneer run tests/api.yaml tests/web.yaml
+   python -m test_pioneer run --dry_run tests/api.yaml tests/web.yaml   # only list the steps
+
+- The reports of each go to a folder of its own, ``report/api/`` and ``report/web/`` here, and a ``--run_id`` gets
+  ``-1``, ``-2`` and so on added.
+- A workflow that fails, or that cannot be read, does not keep the ones after it from running. The
+  command exits with status 1 when one of them did not pass.
+- ``--tags`` and the other options apply to every file. A file in which no step has the tag is an error.
+- ``--dry_run`` shows the steps after ``include``, ``tags`` and ``matrix`` are applied, with expressions as they
+  are written: it needs no variable and shows no value.
 
 9. Troubleshooting
 ^^^^^^^^^^^^^^^^^^

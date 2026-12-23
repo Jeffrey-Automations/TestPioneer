@@ -66,14 +66,16 @@ that result, and one consolidated report (JSON, HTML, optional JUnit XML and Mar
 - **CLI**:
   - `python -m test_pioneer -e <file.yml>` (`--execute_yaml`) executes a workflow and exits 0
     unless an exception is raised, whatever the steps did;
-  - `python -m test_pioneer run [--run_id ID] [--artifacts_path DIR]
+  - `python -m test_pioneer run [--dry_run] [--run_id ID] [--artifacts_path DIR]
     [--keep_artifacts {on_failure,always,never}] [--report_path DIR] [--report_formats FORMATS]
-    [--tags TAGS] [--skip_tags TAGS] <file.yml>` executes one and exits 0 when the run passed, 1 when it did not. Programs the
+    [--tags TAGS] [--skip_tags TAGS] <file.yml>...` executes one or more and exits 0 when every run
+    passed, 1 when one did not; with several files each has its folder `<report_path>/<file name>/`.
+    `--dry_run` lists the steps (`executor/step_listing.py`) and runs nothing. Programs the
     workflow left open are closed when it ends; with `-e` and `execute_yaml` they keep running;
   - `python -m test_pioneer validate [--format {text,json}] [--strict] [--base_dir DIR]
     [--no_file_check] <file.yml>...` checks workflows without executing them and exits 1 on an
     error (or on a warning with `--strict`);
-  - `python -m test_pioneer schema` prints the JSON Schema;
+  - `python -m test_pioneer schema` prints the JSON Schema, `init` creates the starter project;
   - with neither `-e` nor a command, the CLI raises `ExecutorException`;
   - no `-d`, `-c` or `--execute_str`, and no console script is declared.
 - **YAML contract**:

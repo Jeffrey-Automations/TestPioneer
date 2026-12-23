@@ -29,6 +29,7 @@ from test_pioneer.artifacts.context import (
     KEEP_POLICIES,
     checked_run_id,
     new_run_id,
+    slug,
 )
 from test_pioneer.artifacts.store import ArtifactStore, RunDirectoryExistsError
 from test_pioneer.executor.time.deadline import Deadline, earliest
@@ -60,7 +61,8 @@ class RunOptions:
     the run ends, the programs its ``open_program`` steps started and no step closed; by default
     they keep running and a later run in this process can close them. ``tags`` limits the run to
     the steps with one of these tags, ``skip_tags`` leaves out the steps with one of these; a step
-    without tags always runs.
+    without tags always runs. ``report_folder`` is a folder below the report directory, for a run
+    whose reports must not replace those of another one.
     """
 
     run_id: str | None = None
@@ -71,6 +73,7 @@ class RunOptions:
     close_programs: bool = False
     tags: Sequence[str] = ()
     skip_tags: Sequence[str] = ()
+    report_folder: str | None = None
 
 
 @dataclass(frozen=True)
@@ -136,7 +139,8 @@ def _settings(options: RunOptions, yaml_data: Mapping[str, object]) -> _Settings
     if keep not in KEEP_POLICIES:
         raise YamlException(f"keep_artifacts must be one of {', '.join(KEEP_POLICIES)}, got: {keep!r}")
     report_path = _setting(options.report_path, yaml_data, "report_path", DEFAULT_REPORT_PATH)
-    return _Settings(keep, Path(report_path), _report_formats(options.report_formats, yaml_data),
+    directory = Path(report_path) / slug(options.report_folder) if options.report_folder else Path(report_path)
+    return _Settings(keep, directory, _report_formats(options.report_formats, yaml_data),
                      options.close_programs, checked_timeout(yaml_data.get("timeout"), "timeout"))
 
 

@@ -249,11 +249,11 @@ jobs:
 
 创建起始项目：
 
-```python
-from test_pioneer import create_template_dir
-
-create_template_dir()
+```bash
+python -m test_pioneer init
 ```
+
+`python -m test_pioneer run tests/*.yaml` 会依次执行多个流程。每个流程有自己的报告文件夹，例如 `report/test/`；其中一个失败不影响其他流程执行。加上 `--dry_run` 则只列出步骤。
 
 ### 9. 疑难排查
 
@@ -322,9 +322,10 @@ jobs:
 
 | 命令 | 退出码 |
 |---------|-------------|
-| `python -m test_pioneer run FILE [--run_id ID] [--artifacts_path DIR] [--keep_artifacts on_failure\|always\|never] [--report_path DIR] [--report_formats json,html,junit,markdown\|none] [--tags TAGS] [--skip_tags TAGS]` | 0 when the run passed, 1 when it did not |
+| `python -m test_pioneer run FILE... [--dry_run] [--run_id ID] [--artifacts_path DIR] [--keep_artifacts on_failure\|always\|never] [--report_path DIR] [--report_formats json,html,junit,markdown\|none] [--tags TAGS] [--skip_tags TAGS]` | 每次执行都通过为 0，有任何一次未通过为 1。`--dry_run` 只列出步骤 |
 | `python -m test_pioneer validate FILE... [--format text\|json] [--strict] [--base_dir DIR] [--no_file_check]` | 1 on an error (or a warning with `--strict`); `-` reads one workflow from standard input |
 | `python -m test_pioneer schema` | Prints the workflow JSON Schema |
+| `python -m test_pioneer init` | 在 `.TestPioneer` 创建模板项目；已存在时为 1 |
 | `python -m test_pioneer -e FILE` | Executes the workflow and always exits 0 (the earlier behaviour) |
 
 ## Python API

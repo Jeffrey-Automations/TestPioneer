@@ -23,15 +23,18 @@ Execute a YAML test workflow and return what happened.
   to parse the stream as a YAML string directly.
 - ``options`` (RunOptions | None) -- ``RunOptions(run_id=None, artifacts_path=None,
   keep_artifacts=None, report_path=None, report_formats=None, close_programs=False, tags=(),
-  skip_tags=())``. A field
+  skip_tags=(), report_folder=None)``. A field
   left at ``None`` is read from the workflow key of the same name and then defaulted; a run ID is
   generated. ``close_programs`` closes, when the run ends, the programs that its ``open_program``
   steps started and no step closed. ``tags`` and ``skip_tags`` select steps (:doc:`step-types`).
+  ``report_folder`` is a folder below the report directory, for runs that must not replace each
+  other's reports.
 
 **Returns:** a ``RunResult`` (see :doc:`artifacts`) with these attributes:
 
 - ``run_id`` (str) and ``status`` (``Status.PASSED``, ``FAILED``, ``ERROR`` or ``CANCELLED``).
-- ``steps`` -- one ``StepResult`` per step: ``name``, ``action``, ``status``, ``message``, timing.
+- ``steps`` -- one ``StepResult`` per step: ``name``, ``action``, ``status``, ``message``, ``attempts``,
+  ``flaky``, timing.
 - ``runners`` -- one ``RunnerResult`` per runner execution: ``runner``, ``script``, ``step``,
   ``status``, ``exit_code``, ``message``, ``artifact_dir``, ``artifacts``, timing, and from the
   runner's own report ``cases`` (``CaseResult``: ``name``, ``status``, ``message``) and ``report``.

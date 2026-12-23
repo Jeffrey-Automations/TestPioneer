@@ -218,6 +218,105 @@ class TestRunCommand:
         assert capsys.readouterr().err.startswith("warning: artifacts are not collected:")
 
 
+class TestSeveralFiles:
+    def test_each_has_a_run_and_a_report_folder_of_its_own(self, tmp_path, capsys):
+        paths = [_write(tmp_path, "one.yml", RUNNABLE), _write(tmp_path, "two.yml", RUNNABLE)]
+
+        assert main(["run", "--run_id", "r", "--report_formats", "json", *paths]) == 0
+
+        assert capsys.readouterr().out.splitlines() == [
+            f"== {paths[0]}", "Run r-1 passed: 0 runner execution(s)",
+            f"Report: {Path('report', 'one', 'testpioneer-report.json')}",
+            f"== {paths[1]}", "Run r-2 passed: 0 runner execution(s)",
+            f"Report: {Path('report', 'two', 'testpioneer-report.json')}",
+            "2 of 2 workflow(s) passed"]
+        assert Path("report", "one", "testpioneer-report.json").is_file()
+
+    def test_a_failed_one_fails_the_command_and_the_others_run(self, tmp_path, capsys):
+        paths = [_write(tmp_path, "bad.yml", NOT_RUNNABLE), _write(tmp_path, "ok.yml", RUNNABLE)]
+
+        assert main(["run", *paths]) == 1
+        assert capsys.readouterr().out.splitlines()[-1] == "1 of 2 workflow(s) passed"
+
+    def test_one_that_cannot_be_read_is_named_and_the_others_run(self, tmp_path, capsys):
+        assert main(["run", "absent.yml", _write(tmp_path, "ok.yml", RUNNABLE)]) == 1
+
+        printed = capsys.readouterr()
+        assert "error: absent.yml: FileNotFoundError" in printed.err
+        assert printed.out.splitlines()[-1] == "1 of 2 workflow(s) passed"
+
+    def test_files_of_the_same_name_do_not_share_a_folder(self, tmp_path):
+        for folder in ("a", "b"):
+            (tmp_path / folder).mkdir()
+        paths = [_write(tmp_path / "a", "flow.yml", RUNNABLE), _write(tmp_path / "b", "Flow.yml", RUNNABLE)]
+
+        assert main(["run", "--report_path", "out", *paths]) == 0
+        assert sorted(item.name for item in Path("out").iterdir()) == ["Flow-2", "flow"]
+
+
+class TestDryRun:
+    WORKFLOW = """
+jobs:
+  steps:
+    - name: login
+      run: tests/${{ env.NOT_SET }}.json
+      with: api-runner
+      tags: [smoke]
+    - name: several
+      parallel_run: {runners: [api-runner, web-runner], scripts: [a.json, b.json]}
+    - name: ready
+      wait_for: {port: 80}
+    - name: variants
+      run_folder: tests
+      with: web-runner
+      matrix: {BROWSER: [a, b]}
+    - name: unpack
+      unzip_zipfile: true
+      zip_file_path: data.zip
+      password: ${{ secrets.NOT_SET }}
+      tags: [slow]
+"""
+
+    def test_the_steps_are_listed_and_nothing_runs(self, tmp_path, capsys):
+        path = _write(tmp_path, "flow.yml", self.WORKFLOW)
+
+        assert main(["run", "--dry_run", path]) == 0
+
+        assert capsys.readouterr().out.splitlines() == [
+            f"== {path}", "1. login: run tests/${{ env.NOT_SET }}.json", "2. several: parallel_run a.json, b.json",
+            "3. ready: wait_for port 80", "4. variants (a): run_folder tests", "5. variants (b): run_folder tests",
+            "6. unpack: unzip_zipfile data.zip"]
+        assert not Path("report").exists()
+
+    def test_the_tags_are_applied(self, tmp_path, capsys):
+        assert main(["run", "--dry_run", "--skip_tags", "slow", _write(tmp_path, "flow.yml", self.WORKFLOW)]) == 0
+        assert capsys.readouterr().out.splitlines()[-1] == "Left out by tags: unpack"
+
+    @pytest.mark.parametrize("workflow", [
+        "jobs: {}", "- a", "jobs: {steps: [{wait: 1}]}", "jobs: {steps: [{name: a}]}", "a: [",
+        "jobs: {steps: [{name: a, wait: 1}, {name: a, wait: 1}]}", "jobs: {steps: [text]}",
+    ])
+    def test_a_workflow_that_cannot_run_exits_one(self, tmp_path, capsys, workflow):
+        path = _write(tmp_path, "flow.yml", workflow)
+
+        assert main(["run", "--dry_run", path]) == 1
+        assert capsys.readouterr().err.startswith(f"error: {path}: ")
+
+
+class TestInit:
+    def test_the_starter_project_can_be_listed(self, capsys):
+        assert main(["init"]) == 0
+        assert "python -m test_pioneer run .TestPioneer/.TestPioneer.yml" in capsys.readouterr().out
+        assert main(["run", "--dry_run", ".TestPioneer/.TestPioneer.yml"]) == 0
+
+    def test_an_existing_one_is_not_touched(self, capsys):
+        Path(".TestPioneer").mkdir()
+
+        assert main(["init"]) == 1
+        assert "is there already" in capsys.readouterr().err
+        assert not list(Path(".TestPioneer").iterdir())
+
+
 class TestExecuteFlag:
     def test_execute_flag_still_exits_zero_for_a_failed_run(self, tmp_path):
         assert main(["-e", _write(tmp_path, "bad.yml", NOT_RUNNABLE)]) == 0

@@ -16,6 +16,9 @@ Unreleased
 - ``retry`` tries a failed step again; one that passes then is marked as flaky (:doc:`step-types`)
 - ``outputs`` hands values to later steps, as ``${{ steps.STEP.OUTPUT }}`` (:doc:`variables`)
 - ``matrix`` runs a step once for each combination of variables (:doc:`step-types`)
+- ``python -m test_pioneer run`` takes several workflow files, and ``--dry_run`` lists the steps without
+  running them (:doc:`getting-started`)
+- ``python -m test_pioneer init`` creates the starter project
 - ``isolated: true`` runs the runner of a ``run`` or ``run_folder`` step as a sub-process, so its
   exit status counts
 - Variables: ``${{ env.NAME }}``, with an optional default, and ``env`` for a step or the whole workflow

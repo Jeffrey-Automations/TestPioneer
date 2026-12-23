@@ -247,13 +247,13 @@ jobs:
 
 An editor can also check text that is not saved yet: `python -m test_pioneer validate --format json -` reads the workflow from standard input and prints its problems with line and column.
 
-A starter project is created with:
+A starter project, whose workflow runs as it is, is created in `.TestPioneer` with:
 
-```python
-from test_pioneer import create_template_dir
-
-create_template_dir()
+```bash
+python -m test_pioneer init
 ```
+
+`python -m test_pioneer run tests/*.yaml` runs several workflows one after the other. Each has its own report folder, such as `report/test/`, and one that fails does not keep the others from running. With `--dry_run` the steps are only listed.
 
 ### 9. Troubleshooting
 
@@ -322,9 +322,10 @@ jobs:
 
 | Command | Exit status |
 |---------|-------------|
-| `python -m test_pioneer run FILE [--run_id ID] [--artifacts_path DIR] [--keep_artifacts on_failure\|always\|never] [--report_path DIR] [--report_formats json,html,junit,markdown\|none] [--tags TAGS] [--skip_tags TAGS]` | 0 when the run passed, 1 when it did not |
+| `python -m test_pioneer run FILE... [--dry_run] [--run_id ID] [--artifacts_path DIR] [--keep_artifacts on_failure\|always\|never] [--report_path DIR] [--report_formats json,html,junit,markdown\|none] [--tags TAGS] [--skip_tags TAGS]` | 0 when every run passed, 1 when one did not. `--dry_run` only lists the steps |
 | `python -m test_pioneer validate FILE... [--format text\|json] [--strict] [--base_dir DIR] [--no_file_check]` | 1 on an error (or a warning with `--strict`); `-` reads one workflow from standard input |
 | `python -m test_pioneer schema` | Prints the workflow JSON Schema |
+| `python -m test_pioneer init` | Creates a starter project in `.TestPioneer`; 1 when it is there already |
 | `python -m test_pioneer -e FILE` | Executes the workflow and always exits 0 (the earlier behaviour) |
 
 ## Python API
