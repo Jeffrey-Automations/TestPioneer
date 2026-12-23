@@ -58,6 +58,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261223-18 | 2026-12-23 | The way to version 1.0 is prepared | #done #release #ci #cli | [2026-12](2026-12.md) |
 | U-20261223-17 | 2026-12-23 | The workflow editor is merged in PyBreeze | #done #pybreeze #roadmap | [2026-12](2026-12.md) |
 | U-20261223-16 | 2026-12-23 | Documentation and READMEs written anew | #done #docs #ci | [2026-12](2026-12.md) |
 | U-20261223-15 | 2026-12-23 | One name for an API test that passed or failed | #done #bug #report | [2026-12](2026-12.md) |
@@ -119,7 +120,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | File | Period | Entries |
 |---|---|---:|
-| [2026-12.md](2026-12.md) | 2026-12 | 17 |
+| [2026-12.md](2026-12.md) | 2026-12 | 18 |
 | [2026-11.md](2026-11.md) | 2026-11 | 3 |
 | [2026-10.md](2026-10.md) | 2026-10 | 23 |
 | [2026-09.md](2026-09.md) | 2026-09 | 13 |

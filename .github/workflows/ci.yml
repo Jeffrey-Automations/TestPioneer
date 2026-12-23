@@ -172,7 +172,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip wheel
           pip install pytest jsonschema
-          pip install -e .
+          pip install -e ".[all]"
 
       - name: Validate the bundled workflows
         run: >
@@ -217,7 +217,7 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip wheel
-          pip install -e .
+          pip install -e ".[all]"
 
       - name: Test run yaml that execute multi script
         run: python ./test/unit_test/run_multi_time/test_run_multi_time.py
