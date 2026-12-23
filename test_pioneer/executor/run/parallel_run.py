@@ -2,9 +2,8 @@
 import shutil
 import sys
 from collections import deque
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from pathlib import Path
-from typing import Deque, List, Optional, Tuple
 
 from test_pioneer.artifacts.session import current_session, step_deadline
 from test_pioneer.executor.run.runner_process import (
@@ -30,16 +29,15 @@ def _log_error(enable_logging: bool, message: str) -> None:
 
 
 def _validate_parallel_inputs(
-    parallel_run_dict: Optional[dict],
+    parallel_run_dict: Mapping[str, object],
     enable_logging: bool,
-) -> Optional[Tuple[List[str], List[str], Optional[int]]]:
+) -> tuple[list[str], list[str], int | None] | None:
     """Return (runners, scripts, max_parallel) if valid, else None."""
-    if parallel_run_dict is None:
-        _log_error(enable_logging, "parallel_run tag needs to be defined as an argument")
-        return None
-
     runner_list = parallel_run_dict.get("runners", [])
     script_path_list = parallel_run_dict.get("scripts", [])
+    if not isinstance(runner_list, list) or not isinstance(script_path_list, list):
+        _log_error(enable_logging, "The 'runners' and 'scripts' of parallel_run must be lists")
+        return None
     if len(runner_list) != len(script_path_list):
         _log_error(enable_logging, "The number of runners and scripts is not equal")
         return None
@@ -51,22 +49,22 @@ def _validate_parallel_inputs(
     return runner_list, script_path_list, limit
 
 
-def _find_runner(name: object) -> Optional[RunnerAdapter]:
+def _find_runner(name: object) -> RunnerAdapter | None:
     return find_runner(name) if isinstance(name, str) else None
 
 
-def _missing_package(runner_list: List[str]) -> Optional[RunnerAdapter]:
+def _missing_package(runner_list: list[str]) -> RunnerAdapter | None:
     """Return a runner of the step whose package comes from an extra that is not installed."""
     adapters = [adapter for adapter in map(_find_runner, runner_list) if adapter is not None]
     return next((adapter for adapter in adapters if adapter.optional and not is_installed(adapter.package)), None)
 
 
-def _resolve_executor_path(executor_path: object, enable_logging: bool) -> Optional[str]:
+def _resolve_executor_path(executor_path: object, enable_logging: bool) -> str | None:
     """Pick a usable Python executor, or None (logged) when there is none."""
     if executor_path is not None and not isinstance(executor_path, str):
         _log_error(enable_logging, f"The 'executor_path' parameter must be str, got: {executor_path}")
         return None
-    resolved: Optional[str] = executor_path or sys.executable
+    resolved: str | None = executor_path or sys.executable
     if resolved == "py.exe" or not resolved:
         resolved = shutil.which("python3") or shutil.which("python")
     if not resolved:
@@ -74,14 +72,14 @@ def _resolve_executor_path(executor_path: object, enable_logging: bool) -> Optio
     return resolved or None
 
 
-def _requests(step: dict, runner_list: List[str], script_path_list: List[str]) -> List[RunnerRequest]:
+def _requests(step: Mapping[str, object], declared: object, runner_list: list[str],
+              script_path_list: list[str]) -> list[RunnerRequest]:
     """Pair each runner with its script and with the artifacts declared at the same position."""
-    declared = step["parallel_run"].get("artifacts")
     environment = step_environment(step)
     patterns = declared if isinstance(declared, list) else []
     return [
         RunnerRequest(runner, script, part, patterns[part - 1] if part <= len(patterns) else None, environment)
-        for part, (runner, script) in enumerate(zip(runner_list, script_path_list), start=1)
+        for part, (runner, script) in enumerate(zip(runner_list, script_path_list, strict=True), start=1)
     ]
 
 
@@ -93,7 +91,7 @@ def _reject(runner: str, script: str, message: str, enable_logging: bool) -> Non
         session.reject(str(runner), str(script), message)
 
 
-def _start_processes(pending: Deque[RunnerRequest], executor_path: str,
+def _start_processes(pending: deque[RunnerRequest], executor_path: str,
                      enable_logging: bool) -> Iterator[RunnerProcess]:
     """Take the requests off ``pending`` one by one and start each when the next process is asked for."""
     while pending:
@@ -114,7 +112,7 @@ def _start_processes(pending: Deque[RunnerRequest], executor_path: str,
             _log_error(enable_logging, f"Failed to start process for {script_path}: {error}")
 
 
-def parallel_run(step: dict, enable_logging: bool = False) -> bool:
+def parallel_run(step: Mapping[str, object], enable_logging: bool = False) -> bool:
     """
     Run multiple scripts in parallel using different runners.
     使用不同的 runner 平行執行多個腳本。
@@ -134,7 +132,11 @@ def parallel_run(step: dict, enable_logging: bool = False) -> bool:
         bool: True if success, False otherwise.
               成功回傳 True，失敗回傳 False
     """
-    validated = _validate_parallel_inputs(step.get("parallel_run"), enable_logging)
+    settings = step.get("parallel_run")
+    if not isinstance(settings, dict):
+        _log_error(enable_logging, "parallel_run tag needs to be defined as an argument")
+        return False
+    validated = _validate_parallel_inputs(settings, enable_logging)
     if validated is None:
         return False
     runner_list, script_path_list, limit = validated
@@ -144,11 +146,11 @@ def parallel_run(step: dict, enable_logging: bool = False) -> bool:
         _log_error(enable_logging, f"Please install {missing.name}: {missing.package}")
         return False
 
-    executor_path = _resolve_executor_path(step["parallel_run"].get("executor_path"), enable_logging)
+    executor_path = _resolve_executor_path(settings.get("executor_path"), enable_logging)
     if executor_path is None:
         return False
 
-    pending = deque(_requests(step, runner_list, script_path_list))
+    pending = deque(_requests(step, settings.get("artifacts"), runner_list, script_path_list))
     deadline = step_deadline(step)
     # A runner that is stopped by the deadline is recorded as an error, which is the step's status
     # too; like any other runner that fails, it does not stop the steps after this one.

@@ -56,7 +56,8 @@ def render_markdown(result: RunResult) -> str:
     lines = [
         f"## TestPioneer: {result.status.value}", "",
         f"Run {_text(result.run_id)} of {_text(result.workflow or 'inline YAML')}, {_seconds(result.duration_ms)}: "
-        f"{_counts(result.summary(), 'runner execution(s)')}, {_counts(result.case_summary(), 'recorded test(s)')}.", "",
+        f"{_counts(result.summary(), 'runner execution(s)')}, {_counts(result.case_summary(), 'recorded test(s)')}.",
+        "",
     ]
     if result.message:
         lines += [f"**{_text(result.message)}**", ""]

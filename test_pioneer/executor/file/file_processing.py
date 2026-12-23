@@ -1,7 +1,9 @@
-from test_pioneer.logging.loggin_instance import test_pioneer_logger, step_log_check
+from collections.abc import Mapping
+
+from test_pioneer.logging.loggin_instance import step_log_check, test_pioneer_logger
 
 
-def download_single_file(step: dict, enable_logging: bool = False) -> bool:
+def download_single_file(step: Mapping[str, object], enable_logging: bool = False) -> bool:
     """
     Download a single file using automation_file.download_file
     使用 automation_file.download_file 下載單一檔案
@@ -57,7 +59,7 @@ def download_single_file(step: dict, enable_logging: bool = False) -> bool:
     return True
 
 
-def unzip_zipfile(step: dict, enable_logging: bool = False) -> bool:
+def unzip_zipfile(step: Mapping[str, object], enable_logging: bool = False) -> bool:
     """
     Unzip a zip file using automation_file.unzip_all
     使用 automation_file.unzip_all 解壓縮 zip 檔案

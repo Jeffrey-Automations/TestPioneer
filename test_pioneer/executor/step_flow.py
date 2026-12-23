@@ -52,7 +52,7 @@ class StepFlow:  # pylint: disable=too-few-public-methods  # one entry point ove
             return
         try:
             succeeded = self._session.run_step(step, lambda: self._dispatch(step))
-        except Exception as error:  # pylint: disable=broad-exception-caught  # raised again by run()
+        except Exception as error:  # noqa: BLE001  # pylint: disable=broad-exception-caught  # run() raises it
             succeeded = False
             if not step.get("continue_on_error") and self._error is None:
                 self._error = error

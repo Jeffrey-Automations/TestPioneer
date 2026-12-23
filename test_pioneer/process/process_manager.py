@@ -1,7 +1,8 @@
 """The programs that ``open_program`` steps started, by step name."""
 from __future__ import annotations
 
-from typing import Dict, List, Mapping, Set, TYPE_CHECKING
+from collections.abc import Mapping
+from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from test_pioneer.process.execute_process import ExecuteProcess
@@ -16,11 +17,11 @@ class ProcessManager:
     def __init__(self) -> None:
         # Set of process names
         # 儲存程序名稱的集合
-        self.name_set: Set[str] = set()
+        self.name_set: set[str] = set()
 
         # Dictionary mapping process name to ExecuteProcess instance
         # 將程序名稱映射到 ExecuteProcess 實例的字典
-        self.process_dict: Dict[str, ExecuteProcess] = {}
+        self.process_dict: dict[str, ExecuteProcess] = {}
 
     def close_process(self, job_name: str) -> bool:
         """
@@ -42,7 +43,7 @@ class ProcessManager:
         execute_process.exit_program()
         return True
 
-    def close_opened_since(self, earlier: Mapping[str, ExecuteProcess]) -> List[str]:
+    def close_opened_since(self, earlier: Mapping[str, ExecuteProcess]) -> list[str]:
         """
         Close every program that is not in ``earlier`` and return their names.
         關閉所有不在 ``earlier`` 中的程式，並回傳它們的名稱。

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import re
 import secrets
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from test_pioneer.utils.exception.exceptions import WrongInputException
 
@@ -30,7 +30,7 @@ _MAX_SLUG = 48
 
 def new_run_id() -> str:
     """Return a new run ID: a sortable UTC timestamp and a random suffix."""
-    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     return f"{stamp}-{secrets.token_hex(4)}"
 
 

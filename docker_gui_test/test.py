@@ -1,5 +1,7 @@
 import os
+
 from pyvirtualdisplay import Display
+
 from test_pioneer import execute_yaml
 
 
@@ -8,7 +10,7 @@ def list_all_files(base_path):
     Recursively list all file paths under base_path using os.walk.
     """
     file_paths = []
-    for root, dirs, files in os.walk(base_path):
+    for root, _dirs, files in os.walk(base_path):
         for filename in files:
             # Join root directory with filename
             full_path = os.path.join(root, filename)

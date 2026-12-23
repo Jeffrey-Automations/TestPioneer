@@ -1,7 +1,9 @@
+from collections.abc import Mapping
+
 from test_pioneer.logging.loggin_instance import TestPioneerHandler, test_pioneer_logger
 
 
-def set_logger(yaml_data: dict) -> bool:
+def set_logger(yaml_data: Mapping[str, object]) -> bool:
     """
     Set up a logger handler based on yaml_data configuration.
     根據 yaml_data 的設定建立並加入 logger handler。
@@ -17,7 +19,7 @@ def set_logger(yaml_data: dict) -> bool:
     # Check if yaml_data contains pioneer_log key
     # 檢查 yaml_data 是否包含 pioneer_log 鍵
     filename = yaml_data.get("pioneer_log")
-    if filename:
+    if isinstance(filename, str) and filename:
         # Create handler with given filename
         # 使用指定檔名建立 handler
         file_handler = TestPioneerHandler(filename=filename)

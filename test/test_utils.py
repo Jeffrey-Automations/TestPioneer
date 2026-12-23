@@ -1,8 +1,11 @@
 """Tests for test_pioneer.utils modules"""
-from test_pioneer.utils.package.check import is_installed
 from test_pioneer.utils.exception.exceptions import (
-    ExecutorException, YamlException, WrongInputException, ProjectException,
+    ExecutorException,
+    ProjectException,
+    WrongInputException,
+    YamlException,
 )
+from test_pioneer.utils.package.check import is_installed
 
 
 class TestIsInstalled:

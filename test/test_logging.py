@@ -2,8 +2,8 @@
 import logging
 from unittest.mock import MagicMock
 
-from test_pioneer.logging.loggin_instance import step_log_check, test_pioneer_logger, TestPioneerHandler
 from test_pioneer.executor.test_recorder.logger import set_logger
+from test_pioneer.logging.loggin_instance import TestPioneerHandler, step_log_check, test_pioneer_logger
 
 
 class TestStepLogCheck:
@@ -40,7 +40,7 @@ class TestTestPioneerHandler:
         handler = TestPioneerHandler(filename=log_file)
         try:
             # getattr returns Any, sidestepping a Sonar type-inference quirk on RotatingFileHandler.maxBytes
-            assert getattr(handler, "maxBytes") > 0  # nosec B101
+            assert handler.maxBytes > 0  # nosec B101
             assert handler.backupCount == 0  # nosec B101
         finally:
             handler.close()
@@ -54,7 +54,7 @@ class TestTestPioneerHandler:
         )
         handler.emit(record)
         handler.close()
-        with open(log_file, "r") as f:
+        with open(log_file) as f:
             content = f.read()
         assert "test message" in content
 

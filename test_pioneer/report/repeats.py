@@ -23,7 +23,7 @@ class RepeatFilter:
 
     def new_cases(self, runner: str, report: ParsedReport) -> list[CaseResult]:
         """Return the cases of ``report`` that an earlier report of ``runner`` did not hold."""
-        pairs = list(zip(report.cases, report.keys))
+        pairs = list(zip(report.cases, report.keys, strict=True))
         groups = (
             [pair for pair in pairs if pair[0].status is not Status.PASSED],
             [pair for pair in pairs if pair[0].status is Status.PASSED],
@@ -31,9 +31,9 @@ class RepeatFilter:
         keys = ([key for _case, key in groups[0]], [key for _case, key in groups[1]])
         earlier = self._reported.get(runner, ([], []))
         self._reported[runner] = keys
-        if any(current[:len(old)] != old for current, old in zip(keys, earlier)):
+        if any(current[:len(old)] != old for current, old in zip(keys, earlier, strict=True)):
             return list(report.cases)
-        return [case for group, old in zip(groups, earlier) for case, _key in group[len(old):]]
+        return [case for group, old in zip(groups, earlier, strict=True) for case, _key in group[len(old):]]
 
     def reset(self) -> None:
         """Forget every report, as after the runners' records were cleared."""

@@ -1,7 +1,8 @@
+"""Execute a workflow: read it, fill in its variables, and run its steps in a session."""
 import os
 import time
-from collections.abc import Mapping
-from typing import Optional, Tuple
+from collections.abc import Callable, Mapping, Sequence
+from typing import Protocol
 
 from test_pioneer.artifacts.session import RunOptions, RunSession
 from test_pioneer.executor.browser.url import open_url
@@ -23,9 +24,22 @@ from test_pioneer.utils.package.check import is_installed
 from test_pioneer.variables.expansion import expand_workflow
 from test_pioneer.variables.secrets import masked
 
+StepHandler = Callable[[Mapping[str, object], str, bool], bool]
+
+
+class Recorder(Protocol):
+    """What the executor needs of the screen recorder of je_auto_control."""
+
+    def set_recording_flag(self, recording: bool) -> None:
+        """Tell the recorder to go on or to stop."""
+
+    def is_alive(self) -> bool:
+        """Whether the recorder still writes its video."""
+
+
 # Step type to handler mapping
 # 步驟類型對應的處理函式
-_STEP_HANDLERS = {
+_STEP_HANDLERS: Mapping[str, StepHandler] = {
     "run": lambda step, name, enable_logging: run(step=step, enable_logging=enable_logging),
     "run_folder": lambda step, name, enable_logging: run_folder(
         step=step, enable_logging=enable_logging, mode="run_folder"),
@@ -41,59 +55,61 @@ _STEP_HANDLERS = {
 }
 
 
-def _stop_recorder(recording: bool, recorder) -> None:
+def _stop_recorder(recorder: Recorder | None) -> None:
     """Stop the recording thread if active."""
-    if recording and recorder is not None:
+    if recorder is not None:
         recorder.set_recording_flag(False)
         while recorder.is_alive():
             time.sleep(0.1)
 
 
-def _validate_steps(steps: list, enable_logging: bool) -> bool:
+def _validate_steps(steps: Sequence[Mapping[str, object]], enable_logging: bool) -> bool:
     """Validate step names for duplicates. Returns True if valid."""
     # Names are unique within one workflow. The names of an earlier execute_yaml call in this
     # process do not count; a program it left open stays in process_dict and can still be closed.
     process_manager_instance.name_set.clear()
     for step in steps:
-        if step.get("name") is None:
+        name = step.get("name")
+        if name is None:
             step_log_check(
                 enable_logging=enable_logging, logger=test_pioneer_logger, level="error",
                 message="Step need name tag")
             return False
-        name = step.get("name")
         if name in process_manager_instance.name_set:
             step_log_check(
                 enable_logging=enable_logging, logger=test_pioneer_logger, level="error",
                 message=f"job name duplicated: {name}")
             return False
-        process_manager_instance.name_set.add(name)
+        process_manager_instance.name_set.add(str(name))
     return True
 
 
-def _setup_recorder(yaml_data: dict) -> Tuple[bool, object]:
-    """Initialize the recorder when je_auto_control is available."""
+def _setup_recorder(yaml_data: Mapping[str, object]) -> Recorder | None:
+    """Start the recorder when the workflow asks for one and je_auto_control is available."""
     if not is_installed(package_name="je_auto_control"):
-        return False, None
+        return None
     try:
         from test_pioneer.executor.test_recorder.video_recoder import set_recorder
-        return set_recorder(yaml_data=yaml_data)
+        recorder: Recorder | None = set_recorder(yaml_data=yaml_data)[1]
     except ImportError:
-        return False, None
+        return None
+    return recorder
 
 
-def _extract_steps(yaml_data: dict) -> list:
+def _extract_steps(yaml_data: Mapping[str, object]) -> list[dict[str, object]]:
     """Validate top-level YAML structure and return the steps list."""
     if "jobs" not in yaml_data:
         raise YamlException("No jobs tag")
-    if not isinstance(yaml_data.get("jobs"), dict):
+    jobs = yaml_data.get("jobs")
+    if not isinstance(jobs, dict):
         raise YamlException("jobs not a dict")
-    steps = yaml_data["jobs"].get("steps")
+    steps: list[dict[str, object]] | None = jobs.get("steps")
     if not steps:
         raise YamlException("Steps tag is empty")
     return steps
 
 
-def _dispatch_step(step: Mapping[str, object], name: object, enable_logging: bool) -> bool:
+def _dispatch_step(step: Mapping[str, object], name: str, enable_logging: bool) -> bool:
     """Run the first matching handler for a step. Returns False to stop execution."""
     for step_type, handler in _STEP_HANDLERS.items():
         if step_type in step:
@@ -101,14 +117,14 @@ def _dispatch_step(step: Mapping[str, object], name: object, enable_logging: boo
     return True
 
 
-def _run_workflow(yaml_data: dict, enable_logging: bool, session: RunSession) -> None:
+def _run_workflow(yaml_data: Mapping[str, object], enable_logging: bool, session: RunSession) -> None:
     try:
         steps = _extract_steps(yaml_data)
         if not _validate_steps(steps, enable_logging):
             session.fail()
             return
         check_flow_settings(steps)
-        StepFlow(session, lambda step: _dispatch_step(step, step.get("name"), enable_logging)).run(steps)
+        StepFlow(session, lambda step: _dispatch_step(step, str(step.get("name")), enable_logging)).run(steps)
     except Exception as error:
         step_log_check(
             enable_logging=enable_logging, logger=test_pioneer_logger, level="error",
@@ -116,7 +132,7 @@ def _run_workflow(yaml_data: dict, enable_logging: bool, session: RunSession) ->
         raise
 
 
-def execute_yaml(stream: str, yaml_type: str = "File", options: Optional[RunOptions] = None) -> RunResult:
+def execute_yaml(stream: str, yaml_type: str = "File", options: RunOptions | None = None) -> RunResult:
     """
     Execute a YAML workflow and return what happened as a normalized run result.
     執行 YAML 流程，並以正規化的執行結果回傳發生了什麼事。
@@ -143,19 +159,19 @@ def execute_yaml(stream: str, yaml_type: str = "File", options: Optional[RunOpti
                         workflow=stream if yaml_type == "File" else None)
 
 
-def _execute(plan: WorkflowPlan, options: RunOptions, workflow: Optional[str]) -> RunResult:
+def _execute(plan: WorkflowPlan, options: RunOptions, workflow: str | None) -> RunResult:
     """Run a workflow whose variables are filled in."""
     yaml_data = plan.data
     enable_logging = set_logger(yaml_data=yaml_data)
     session = RunSession(yaml_data, options, workflow=workflow)
-    recording, recorder = False, None
+    recorder = None
 
     try:
         with session:
             for name in plan.left_out:
                 session.log("info", f"Step {name!r} is left out by its tags")
-            recording, recorder = _setup_recorder(yaml_data)
+            recorder = _setup_recorder(yaml_data)
             _run_workflow(yaml_data, enable_logging, session)
     finally:
-        _stop_recorder(recording, recorder)
+        _stop_recorder(recorder)
     return session.result

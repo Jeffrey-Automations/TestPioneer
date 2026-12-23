@@ -7,13 +7,13 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
-from enum import Enum
+from datetime import UTC, datetime
+from enum import StrEnum
 
 RESULT_FORMAT_VERSION = "1.0"
 
 
-class Status(str, Enum):
+class Status(StrEnum):
     """Outcome of a run, a step or a runner execution."""
 
     PASSED = "passed"
@@ -33,7 +33,7 @@ def worst_status(statuses: Iterable[Status]) -> Status:
 
 def utc_now() -> str:
     """Return the current UTC time as ISO 8601, for example ``2026-10-08T03:15:42.123Z``."""
-    return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+    return datetime.now(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
 @dataclass(frozen=True)

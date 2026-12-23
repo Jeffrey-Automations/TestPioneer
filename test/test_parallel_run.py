@@ -1,5 +1,5 @@
 """Tests for test_pioneer.executor.run.parallel_run"""
-from unittest.mock import patch, MagicMock
+from unittest.mock import MagicMock, patch
 
 import pytest
 
