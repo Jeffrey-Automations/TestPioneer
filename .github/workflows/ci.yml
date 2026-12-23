@@ -41,6 +41,9 @@ jobs:
       - name: Bandit
         run: bandit -c pyproject.toml -r test_pioneer scripts
 
+      - name: Documentation
+        run: sphinx-build -W --keep-going -n -q docs "$RUNNER_TEMP/docs"
+
   engine:
     # What version 1.0 installs without extras: the runner packages must not be needed to check a workflow.
     name: Engine without the runners
@@ -87,11 +90,14 @@ jobs:
       - name: Write a workflow that passes and one that does not
         run: |
           mkdir flows
-          printf 'jobs:\n  steps:\n    - name: pause\n      wait: 1\n' > flows/good.yml
+          printf 'jobs:\n  steps:\n    - name: found\n      wait_for: {file: "%s"}\n' '${{ '${{' }} secrets.EXPECTED }}' > flows/good.yml
           printf 'jobs:\n  steps:\n    - name: absent\n      wait_for: {file: absent}\n      timeout: 1\n' > bad.yml
 
+      # The workflow finds the variable of this step, as the documentation says.
       - name: Run the first one through the action
         uses: ./
+        env:
+          EXPECTED: action.yml
         with:
           workflows: flows/*.yml
           extras: file

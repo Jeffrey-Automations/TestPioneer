@@ -50,7 +50,7 @@ that result, and one consolidated report (JSON, HTML, optional JUnit XML and Mar
 | `test/` | pytest suite. `test/unit_test/` holds the sample workflows that CI's integration job executes, excluded from pytest by `addopts = "--ignore=test/unit_test"`. They need no browser, display or external service except one small download: a page from `site/` is served with `http.server` and tested with the API, load and file runners. Each `test_*.py` there exits 1 when its run does not pass; what the runners write goes to `output/` |
 | `scripts/dev_release.py` | Release helper for the dev channel (stdlib only): picks the next `test_pioneer_dev` version from PyPI and tells whether the built wheel differs from the newest published one |
 | `Dockerfile_GUI`, `Dockerfile_NonGUI`, `docker_gui_test/`, `docker_non_gui_test/`, `docker_*_requirements.txt` | Container images: the default build is the base image, `--target selftest` adds the bundled sample YAML/JSON and runs it |
-| `docs/` | Sphinx docs (`getting-started.rst`, `api-reference.rst`, `docker.rst`, `changelog.rst`) |
+| `docs/` | Sphinx docs, one page per question: first steps (`installation`, `getting-started`), writing workflows (`yaml-configuration`, `step-types`, `step-settings`, `variables`, `runners`), running and checking (`command-line`, `validation`, `reports`, `artifacts`, `continuous-integration`, `docker`), reference (`api-reference`, `troubleshooting`, `migration`, `changelog`). CI builds them with warnings as errors, and `test/test_docs_examples.py` checks every workflow example, that every key is documented and that every page is in the index. The `.md` files there and `updates/` are notes for the people who work on the project |
 
 ## 3. Entry points and public interfaces
 
@@ -225,7 +225,7 @@ the step and the run `failed`.
   4. Bump `SCHEMA_VERSION` (`schema/definition.py`) and regenerate the published schema:
      `python -m test_pioneer schema > schema/testpioneer.schema.json`.
   5. Add `test/test_<area>.py`.
-  6. Document it in `docs/step-types.rst`.
+  6. Document it in `docs/step-types.rst` (a setting of several step types: `docs/step-settings.rst`).
 - **Runner in another package**: an entry point in the group `test_pioneer.runners`
   (`docs/runners.rst`). Nothing changes here.
 - **New built-in runner (`with:` tag)**:
@@ -284,7 +284,7 @@ the step and the run `failed`.
 - **Runner artifact contract**, offered to the runner packages: every runner execution gets
   `TEST_PIONEER_RUN_ID` and `TEST_PIONEER_ARTIFACT_DIR` (an existing directory, absolute path) in
   its environment.
-- **Native support by the runner packages** (`docs/artifacts.rst`, "Native Support"): with the
+- **Native support by the runner packages** (`docs/artifacts.rst`, "What a Runner Is Given"): with the
   variable set, a report asked for under a relative name is written below the directory; and
   `--execute_file` exits non-zero when an action failed. First released in je_web_runner 0.0.94,
   je_api_testka 0.0.148, je_load_density 0.0.79, automation_file 0.0.54 (exit status only, it

@@ -3,21 +3,13 @@
 project = "TestPioneer"
 copyright = "2024, JE-Chen"  # pylint: disable=redefined-builtin  # Sphinx-required name
 author = "JE-Chen"
-release = "0.1.43"
 
-extensions = [
-    "sphinx.ext.autodoc",
-    "sphinx.ext.viewcode",
-    "sphinx.ext.intersphinx",
-]
-
-templates_path = ["_templates"]
-exclude_patterns = ["_build", "Thumbs.db", ".DS_Store", "updates"]
+# Notes for the people who work on TestPioneer, not pages of the documentation.
+exclude_patterns = ["_build", "updates", "*.md"]
 
 html_theme = "sphinx_rtd_theme"
-
-intersphinx_mapping = {
-    "python": ("https://docs.python.org/3", None),
-}
+html_theme_options = {"navigation_depth": 3}
+html_static_path = ["_static"]
+html_css_files = ["tables.css"]
 
 language = "en"

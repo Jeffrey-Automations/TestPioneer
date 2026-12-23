@@ -7,48 +7,36 @@
 
 **Language: English | [繁體中文](README/README_zh-TW.md) | [简体中文](README/README_zh-CN.md)**
 
-A YAML-driven automation test framework for CI/CD pipelines, supporting GUI, Web, API, and Load testing through pluggable runners.
+TestPioneer runs automated tests from one YAML file: API, web, load, GUI and file scripts, one after the other or side by side, together with the servers and files they need. Every run ends with one report and an exit status that a CI job can use.
 
-## Features
+![The report of a failed run: the outcome in a sentence, the steps by time, and the failed request with its message](https://raw.githubusercontent.com/Jeffrey-Automations/TestPioneer/main/docs/images/report.png)
 
-- **Multi-type testing** - GUI, Web, API, and Load/Stress testing via pluggable runners
-- **YAML configuration** - Human-readable test workflows, easy to maintain and version control
-- **Workflow validation** - Check a workflow against a versioned JSON Schema and lint rules before anything runs
-- **Parallel execution** - Run multiple test scripts concurrently with different runners
-- **Run artifacts** - Every run has an ID; the output, exit code and files of each runner that fails are kept
-- **One report** - The results of every runner are merged into a single JSON and HTML report, with optional JUnit XML and a Markdown summary for the CI job page
-- **Video recording** - Optional screen recording of a run (`recording_path`, needs the `gui` extra)
-- **Flow control** - Time limits for a step or the whole workflow, waiting until a service is ready, and steps that run even after a failure
-- **Variables and secrets** - Values from environment variables, with secrets masked in logs, reports and artifacts
-- **Reuse and selection** - Include steps from other files, and run only the steps with a given tag
-- **Process management** - Launch/terminate external programs with stdout/stderr redirection
-- **Cross-platform** - Windows, macOS, and Linux (Python 3.11+)
+## What It Does
 
-## Requirements
-
-- Python 3.11 or newer (3.11 to 3.14 are tested in CI)
-- The runner packages are installed with TestPioneer: `je_web_runner`, `je_api_testka`, `je_load_density` and `automation-file`, together with `psutil` and `pyyaml`. From version 1.0 on a plain installation will not bring them: name the ones you use as extras, which already works
-- `gui-runner` and screen recording need the `gui` extra, which adds `je_auto_control`
+- **One file for all tests.** Five runners, for APIs, web pages, load, files and desktop programs, behind the same few keys. Installed packages can add more.
+- **Prepares and cleans up.** Starts the server under test, waits until it answers, downloads and unpacks data, and stops the server even when a test failed.
+- **Says what failed and why.** The reports of all runners become one HTML and JSON report, with JUnit XML and Markdown for CI. The output and files of each runner that failed are kept.
+- **Finds mistakes before a run.** `validate` checks a workflow against a JSON Schema and lint rules, and points at the line.
+- **Deals with real test suites.** Time limits, retries that mark flaky tests, variants of a step, tags, shared steps, and a comparison with earlier runs.
+- **Keeps secrets out of files.** Values come from environment variables; secrets are masked in logs, reports and artifacts.
 
 ## Installation
 
-```bash
-pip install test_pioneer
-```
-
-Until version 1.0 this brings the four runner packages above. Name what you use, and nothing changes for you then:
+Python 3.11 or newer, on Windows, macOS or Linux.
 
 ```bash
-pip install "test_pioneer[all]"        # web, api, load and file
+pip install "test_pioneer[all]"        # API, web, load and file runners
 pip install "test_pioneer[web,api]"    # only the ones you use
 pip install "test_pioneer[all,gui]"    # GUI automation and screen recording too
 ```
 
+Until version 1.0, `pip install test_pioneer` without an extra brings the runners of `all` as well. From 1.0 on it will bring none, so name the ones you use.
+
 ## Quick Start
 
-One complete example: a workflow that starts a small web site, tests it with the API runner, then runs an API script and a load test in parallel. It needs only `pip install test_pioneer`; no browser and no external service.
+A complete example: a workflow that starts a small web site, tests it with the API runner, then runs an API script and a load test side by side. It needs no browser and no external service.
 
-### 1. Project Layout
+### 1. Create the Files
 
 ```text
 my_project/
@@ -61,17 +49,13 @@ my_project/
     └── index.html         # the page the example serves and tests
 ```
 
-Create the folders and the page.
-
 ```bash
 mkdir tests
 mkdir site
 echo "<html><body>hello</body></html>" > site/index.html
 ```
 
-### 2. Runner Scripts
-
-A runner script is a JSON list of actions. Each one ends by writing its runner's report.
+A runner script is a JSON list of actions. Each one here ends by writing its runner's report, so that the single tests appear in the report of the run.
 
 `tests/api_smoke.json`
 
@@ -83,7 +67,7 @@ A runner script is a JSON list of actions. Each one ends by writing its runner's
 ]
 ```
 
-`tests/api_pages.json` requests a page that does not exist, on purpose, to show what a failure looks like.
+`tests/api_pages.json` asks for a page that does not exist, on purpose, to show what a failure looks like.
 
 ```json
 [
@@ -105,8 +89,6 @@ A runner script is a JSON list of actions. Each one ends by writing its runner's
   ["LD_generate_json_report", {"json_file_name": "load_home"}]
 ]
 ```
-
-### 3. The Workflow
 
 `tests/test.yaml`
 
@@ -138,76 +120,129 @@ jobs:
       always_run: true
 ```
 
-Steps run in order. `run` executes one script with one runner; `wait_for` waits until the site answers, and `parallel_run` starts one process per script and waits for all of them. A failed step stops the run, but `always_run` steps still run, so the site is always closed. A report with a relative name goes into the run's artifact directory, where TestPioneer reads it; for a file that a runner writes somewhere else, add `artifacts: ["path/to/file"]` to the step. Every path is relative to the directory you start TestPioneer in.
+Steps run in order. A failed step stops the run, except for steps with `always_run`, so the site is closed in any case. Every path is relative to the directory you start TestPioneer in.
 
-### 4. Validate
+### 2. Check and Run It
 
 ```bash
 python -m test_pioneer validate tests/test.yaml
-```
-
-```text
-Checked 1 file(s): 0 error(s), 0 warning(s)
-```
-
-Nothing is executed. The YAML syntax, the workflow JSON Schema and the lint rules are checked, and each problem is reported with its line and column, for example:
-
-```text
-tests/test.yaml:16:13: error: jobs.steps[2].with: 'api-runer' is not one of: gui-runner, web-runner, api-runner, load-runner, file-runner. Did you mean 'api-runner'? [schema-enum]
-```
-
-The command exits with status 1 on an error. `--strict` also fails on warnings, and `--format json` prints structured diagnostics for tools. `python -m test_pioneer schema` prints the JSON Schema, which is also published as [`schema/testpioneer.schema.json`](schema/testpioneer.schema.json).
-
-### 5. Run Locally
-
-```bash
 python -m test_pioneer run tests/test.yaml
 ```
 
 ```text
-Run 20261008T041404Z-1c9e7a52 failed: 3 runner execution(s) (2 passed, 1 failed); artifacts: artifacts/20261008T041404Z-1c9e7a52; 99 recorded test(s), 1 not passed
+Run 20261223T093219Z-8afa51e3 failed: 3 runner execution(s) (2 passed, 1 failed); artifacts: artifacts/20261223T093219Z-8afa51e3; 94 recorded test(s), 1 not passed
 Report: report/testpioneer-report.json
 Report: report/testpioneer-report.html
 ```
 
-The run failed, and the command exited with status 1, because `api_pages.json` recorded a failed request. (The number of recorded tests changes from run to run: it includes every request of the load test.) Open `report/testpioneer-report.html` to see which one. Then create the page and run again:
+`validate` executes nothing. `run` exits with status 1 when a run did not pass. This one failed as planned; the number of recorded tests differs from run to run, because every request of the load test is one.
+
+### 3. Read the Report and Fix It
+
+`report/testpioneer-report.html` is the page shown above. It says that `missing.html` was not found, so create it and run again:
 
 ```bash
 echo "<html><body>found</body></html>" > site/missing.html
 python -m test_pioneer run tests/test.yaml
 ```
 
-```text
-Run 20261008T041429Z-427f5a29 passed: 3 runner execution(s) (3 passed); 99 recorded test(s), 0 not passed
-Report: report/testpioneer-report.json
-Report: report/testpioneer-report.html
-```
-
-`python -m test_pioneer -e tests/test.yaml` executes the same workflow and writes the same files, but always exits with status 0, as it did in earlier versions. In Python:
-
-```python
-from test_pioneer import execute_yaml
-
-result = execute_yaml("tests/test.yaml")
-print(result.status.value, result.summary())
-```
-
-### 6. Where the Output Goes
-
 | Path | Written | Content |
 |------|---------|---------|
-| `report/testpioneer-report.html` | Every run | One page for the whole run: steps, each runner execution, the tests it recorded, links to its artifacts |
-| `report/testpioneer-report.json` | Every run | The same result for programs. `--report_formats json,html,junit` adds `report/testpioneer-junit.xml` |
-| `artifacts/<run-id>/runners/<runner>/<nn>-<step>/` | A runner that did not pass | `stdout.log`, `stderr.log`, the runner's own report, and `collected/` with the files named under `artifacts:` |
-| `artifacts/<run-id>/testpioneer/` | A run that did not pass | `execution.log` (what TestPioneer did) and `manifest.json` (the result) |
-| `test_pioneer.log` | When `pioneer_log` is set | Step log |
-| `site_out.log`, `site_err.log` | When `redirect_stdout` / `redirect_stderr` are set | Output of the program started by `open_program` |
+| `report/` | Every run, replacing the one before | The report for people (HTML) and for programs (JSON) |
+| `artifacts/<run-id>/runners/` | For a runner that did not pass | Its output, its own report, and the files the step names under `artifacts` |
+| `artifacts/<run-id>/testpioneer/` | For a run that did not pass | `execution.log`, what TestPioneer did, and `manifest.json`, the result |
 
-A run that passed leaves nothing under `artifacts/`. `--keep_artifacts always`, or `keep_artifacts: always` in the workflow, keeps everything; `artifacts_path` and `report_path` move the two folders.
+Something does not work? See [Troubleshooting](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/troubleshooting.rst). `python -m test_pioneer init` creates a smaller project to start from.
 
-An existing `<artifacts_path>/<run-id>/` is refused before recording or executing steps. Choose a new `--run_id` when keeping earlier evidence; two simultaneous runs cannot claim the same directory. Cleanup only removes directories owned by the current execution.
+## Writing Workflows
 
-### 7. Run in CI
+### Top-Level Keys
+
+| Key | Meaning |
+|-----|---------|
+| `jobs.steps` | The list of steps, run in order. The only required key |
+| `env` | Environment variables of every runner and program the workflow starts |
+| `timeout` | Seconds the whole workflow may take (no limit by default) |
+| `pioneer_log` | File for the log of the steps |
+| `recording_path` | Screen recording of the run, path without extension (needs the `gui` extra) |
+| `report_path`, `report_formats` | Directory (default `report`) and formats of the report: `json`, `html`, `junit`, `markdown` (default the first two); an empty list writes none |
+| `artifacts_path`, `keep_artifacts` | Directory of the artifacts (default `artifacts`) and what is kept: `on_failure` (default), `always` or `never` |
+
+### Step Types
+
+A step has a `name`, used once in the workflow, and one action:
+
+| Action | Its other keys | What it does |
+|--------|----------------|--------------|
+| `run` | `with` (required), `artifacts` | Runs one script with one runner |
+| `run_folder` | `with` (required), `artifacts` | Runs every `*.json` script of a folder, in name order |
+| `parallel_run` | `runners` and `scripts` (required), `max_parallel`, `artifacts`, `executor_path` | Runs several scripts at the same time, each with its own runner |
+| `open_program` | `redirect_stdout`, `redirect_stderr` | Starts a program |
+| `close_program` | | Stops the program that the named step started |
+| `wait_for` | `url` (with `status`), `port` (with `host`) or `file` | Waits until it is ready, 60 seconds at most unless `timeout` says otherwise |
+| `wait` | | Waits a number of seconds |
+| `download_file` | `file_path` (required) | Downloads a file |
+| `unzip_zipfile` | `zip_file_path` (required), `extract_path`, `password` | Unpacks a zip archive |
+| `open_url` | `url_open_method` | Opens a URL in the default browser |
+| `include` | | Takes the steps of another workflow file |
+
+### Step Settings
+
+| Setting | Effect |
+|---------|--------|
+| `continue_on_error: true` | The steps after this one run although it failed |
+| `always_run: true` | This step runs although an earlier one failed or the workflow timed out |
+| `retry: 2` | Tries a failed step again, twice at most. One that passes then is marked as flaky |
+| `tags: [smoke]` | Lets `run --tags` and `run --skip_tags` select steps. A step without tags always runs |
+| `timeout: 120` | Seconds the step may take; a runner that is still running then is stopped |
+| `matrix: {BROWSER: [chrome, firefox]}` | Runs the step once for each combination of values |
+| `isolated: true` | Runs the runner of a `run` or `run_folder` step as a process of its own |
+| `env`, `outputs` | Variables for what the step starts, and values it hands to later steps |
+
+The first four go with every step, the others with those where they make sense: [Step Settings](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/step-settings.rst).
+
+### Variables, Secrets and Outputs
+
+```yaml
+env:
+  BASE_URL: "http://127.0.0.1:${{ env.PORT || '8080' }}"
+jobs:
+  steps:
+    - name: login
+      run: tests/login.json
+      with: api-runner
+      outputs:
+        token: {file: build/session.json, key: data.token, secret: true}
+
+    - name: load_test
+      run: tests/load.json
+      with: load-runner
+      env:
+        API_KEY: ${{ secrets.API_KEY }}
+        TOKEN: ${{ steps.login.token }}
+```
+
+`${{ env.NAME }}` is the value of an environment variable, `${{ secrets.NAME }}` the same but masked in everything TestPioneer writes, and `${{ steps.STEP.OUTPUT }}` a value from a file that an earlier step wrote. The text after `||` is used when there is no value. A variable without a value and without a default stops the workflow before its first step.
+
+## Command Line
+
+| Command | What it does |
+|---------|--------------|
+| `python -m test_pioneer run FILE...` | Runs workflows; status 1 when one did not pass |
+| `python -m test_pioneer run --dry_run FILE...` | Lists the steps that would run |
+| `python -m test_pioneer validate FILE...` | Checks workflows; status 1 on an error, with `--strict` also on a warning |
+| `python -m test_pioneer compare REPORT...` | Shows new failures, flaky tests and slower steps since the runs before |
+| `python -m test_pioneer init` | Creates a starter project in `.TestPioneer` |
+| `python -m test_pioneer schema` | Prints the JSON Schema of the workflow file |
+| `python -m test_pioneer -e FILE` | Runs a workflow and always exits with 0, as earlier versions did |
+
+`run` takes `--tags`, `--skip_tags`, `--report_path`, `--report_formats`, `--artifacts_path`, `--keep_artifacts` and `--run_id`. All options: [Command Line](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/command-line.rst).
+
+## Continuous Integration
+
+### GitHub Actions
+
+The action of this repository installs TestPioneer, validates the workflows, runs them and shows a summary on the page of the job:
 
 ```yaml
 name: tests
@@ -220,11 +255,10 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - run: pip install "test_pioneer[all]"
-      - name: Validate the workflow
-        run: python -m test_pioneer validate tests/test.yaml
-      - name: Run the workflow
-        run: python -m test_pioneer run tests/test.yaml --report_formats json,html,junit
+      - uses: Jeffrey-Automations/TestPioneer@main    # better: a tag or a commit
+        with:
+          workflows: tests/*.yaml
+          extras: api,load
       - name: Keep the report and the artifacts
         if: always()
         uses: actions/upload-artifact@v7
@@ -235,174 +269,101 @@ jobs:
             artifacts/
 ```
 
-`validate` fails the job in seconds when the workflow is wrong, `run` fails it when a test fails, and the upload step keeps the report either way.
+On another CI system, install the package, call `validate` and `run --report_formats json,html,junit`, and publish `report/testpioneer-junit.xml`. Secrets and a comparison with earlier runs: [Continuous Integration](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/continuous-integration.rst).
 
-### 8. Open the Workflow in an Editor
+### Before Each Commit and in the Editor
 
-[PyBreeze](https://github.com/Jeffrey-Automations/PyBreeze) is the visual editor of this tool family. Any editor with a YAML language server completes keys and runner names from the schema when the workflow starts with this line:
+A hook for [pre-commit](https://pre-commit.com) checks the workflows:
+
+```yaml
+repos:
+  - repo: https://github.com/Jeffrey-Automations/TestPioneer
+    rev: main                                        # better: a tag or a commit
+    hooks:
+      - id: testpioneer-validate
+        files: ^tests/.*\.yaml$                      # which files are workflows
+```
+
+An editor with a YAML language server completes keys and runner names when this is the first line of the workflow. [PyBreeze](https://github.com/Jeffrey-Automations/PyBreeze) is the visual editor of this tool family.
 
 ```yaml
 # yaml-language-server: $schema=https://raw.githubusercontent.com/Jeffrey-Automations/TestPioneer/main/schema/testpioneer.schema.json
 ```
 
-An editor can also check text that is not saved yet: `python -m test_pioneer validate --format json -` reads the workflow from standard input and prints its problems with line and column.
-
-A starter project, whose workflow runs as it is, is created in `.TestPioneer` with:
-
-```bash
-python -m test_pioneer init
-```
-
-`python -m test_pioneer run tests/*.yaml` runs several workflows one after the other. Each has its own report folder, such as `report/test/`, and one that fails does not keep the others from running. With `--dry_run` the steps are only listed.
-
-### 9. Troubleshooting
-
-| What you see | Cause and fix |
-|--------------|---------------|
-| `validate` reports `missing-file` | Script paths are relative to the directory you run from. Run from the project root, or pass `--base_dir`. |
-| The run is `failed` although every runner exited normally | A runner recorded a failed test in its report. The HTML report lists it; the raw file is under `artifacts/<run-id>/runners/`. |
-| Warning `artifact pattern ... matched no file written by this runner` | The script did not write the file that the step names under `artifacts:`: its last action is not a `*_generate_json_report`, the path is a different one, or (web and GUI runners) recording was not switched on with `WR_set_record_enable` / `AC_set_record_enable`. |
-| A failed test does not fail the CI job | The job uses `-e`, which always exits with status 0. Use `run`. |
-| A runner is reported as not installed | Install the extra that the message names, such as `pip install test_pioneer[gui]`. |
-| `start_site` fails, or the API tests cannot connect | `python` is not on the `PATH` (use `python3` or a full path in `open_program`), or port 8765 is taken. |
-
-## Workflow Reference
-
-### Top-level keys
-
-| Key | Meaning |
-|-----|---------|
-| `jobs.steps` | The list of steps, run in order |
-| `pioneer_log` | Log file of the steps |
-| `recording_path` | Screen recording of the run, path without extension (needs `test_pioneer[gui]`) |
-| `artifacts_path` | Directory that receives `<run-id>/` (default `artifacts`) |
-| `keep_artifacts` | `on_failure` (default), `always` or `never` |
-| `report_path` | Directory of the consolidated report (default `report`) |
-| `report_formats` | Any of `json`, `html`, `junit`, `markdown` (default `json`, `html`); an empty list writes no report |
-| `timeout` | Seconds the whole workflow may take (no limit by default) |
-| `env` | Environment variables of every runner and program the workflow starts |
-
-### Step types
-
-Every step has a `name` and one action key. Every step also takes `continue_on_error: true`, to go on when it fails, and `always_run: true`, to run after an earlier step failed or the workflow timed out. `retry: 2` tries a failed step again, twice at most; one that passes then is marked as flaky. On steps that run, fetch or wait for something, `matrix: {BROWSER: [chrome, firefox]}` runs the step once per value, and `outputs` hands values to later steps as `${{ steps.NAME.OUTPUT }}`. `tags: [smoke]` labels a step for `run --tags` and `run --skip_tags`; a step without tags always runs.
-
-| Action key | Other keys | What it does |
-|------------|------------|--------------|
-| `include` | `env` | Takes the steps of another workflow file |
-| `run` | `with` (required), `artifacts`, `timeout`, `isolated`, `env` | Runs one JSON action file with one runner |
-| `run_folder` | `with` (required), `artifacts`, `timeout`, `isolated`, `env` | Runs every `*.json` file of a folder, in name order |
-| `parallel_run` | `runners`, `scripts`, `executor_path`, `artifacts`, `max_parallel`; `timeout`, `env` beside it | Starts one process per script, one runner per script, and waits for all of them |
-| `open_url` | `url_open_method` (`open`, `open_new`, `open_new_tab`) | Opens a URL in the default browser |
-| `download_file` | `file_path` (required) | Downloads a file |
-| `wait` | | Waits the given number of seconds |
-| `wait_for` | `url` (with `status`), `port` (with `host`) or `file`; `timeout` beside it | Waits until it is ready, 60 seconds at most by default |
-| `open_program` | `redirect_stdout`, `redirect_stderr`, `env` | Starts a program or command line |
-| `close_program` | | Closes the program started by the named `open_program` step |
-| `unzip_zipfile` | `zip_file_path` (required), `password`, `extract_path` | Extracts a zip archive |
-
-`with` and `runners` take the runner names listed under [Available Runners](#available-runners). The full rules are in the JSON Schema (`python -m test_pioneer schema`) and in the [Step Types](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/step-types.rst) documentation.
-
-### Variables and Secrets
-
-```yaml
-env:
-  BASE_URL: http://127.0.0.1:${{ env.PORT || '8080' }}
-jobs:
-  steps:
-    - name: load_test
-      run: tests/load.json
-      with: load-runner
-      env:
-        API_TOKEN: ${{ secrets.API_TOKEN }}
-```
-
-`${{ env.NAME }}` is replaced by an environment variable, or by the text after `||` when it is not set. `${{ secrets.NAME }}` does the same and masks the value in logs, reports and artifacts. A variable that is not set and has no default stops the workflow before its first step. `env` also sets the variables for the runners and programs the workflow starts. See [Variables and Secrets](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/variables.rst).
-
-## Command Line
-
-| Command | Exit status |
-|---------|-------------|
-| `python -m test_pioneer run FILE... [--dry_run] [--run_id ID] [--artifacts_path DIR] [--keep_artifacts on_failure\|always\|never] [--report_path DIR] [--report_formats json,html,junit,markdown\|none] [--tags TAGS] [--skip_tags TAGS]` | 0 when every run passed, 1 when one did not. `--dry_run` only lists the steps |
-| `python -m test_pioneer validate FILE... [--format text\|json] [--strict] [--base_dir DIR] [--no_file_check]` | 1 on an error (or a warning with `--strict`); `-` reads one workflow from standard input |
-| `python -m test_pioneer compare REPORT... [--format text\|json\|markdown] [--fail_on_new]` | Compares the newest run of each workflow with the runs before it: new failures, flaky tests, slower steps. 1 with `--fail_on_new` when there is a new failure |
-| `python -m test_pioneer schema` | Prints the workflow JSON Schema |
-| `python -m test_pioneer init` | Creates a starter project in `.TestPioneer`; 1 when it is there already |
-| `python -m test_pioneer -e FILE` | Executes the workflow and always exits 0 (the earlier behaviour) |
-
 ## Python API
 
 ```python
-from test_pioneer import RunOptions, execute_yaml, lint_yaml, validate_yaml, get_yaml_schema
+from test_pioneer import RunOptions, execute_yaml, lint_yaml
 
-problems = lint_yaml("tests/test.yaml")          # schema and lint rules, nothing is executed
-if problems.ok:
-    result = execute_yaml("tests/test.yaml", options=RunOptions(keep_artifacts="always"))
+if lint_yaml("tests/test.yaml").ok:
+    result = execute_yaml("tests/test.yaml", options=RunOptions(tags=["smoke"]))
     print(result.status.value, result.summary())
 ```
 
-`execute_yaml` and the validation functions also take YAML text with `yaml_type="String"`. `create_template_dir()` creates a starter project under `.TestPioneer/` in the current directory.
+With `yaml_type="String"` both take YAML text instead of a path. See the [Python API](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/api-reference.rst).
+
+## Runners
+
+| Runner | Extra | Project | For |
+|--------|-------|---------|-----|
+| `api-runner` | `api` | [APITestka](https://github.com/Jeffrey-Automations/APITestka) | Requests to REST APIs, with checks of the answer |
+| `web-runner` | `web` | [WebRunner](https://github.com/Jeffrey-Automations/WebRunner) | Web pages in a browser |
+| `load-runner` | `load` | [LoadDensity](https://github.com/Jeffrey-Automations/LoadDensity) | Load and stress tests |
+| `file-runner` | `file` | [FileAutomation](https://github.com/Jeffrey-Automations/FileAutomation) | Files, archives and cloud storage |
+| `gui-runner` | `gui` | [AutoControlGUI](https://github.com/Jeffrey-Automations/AutoControlGUI) | Desktop programs; needs a display |
+
+The actions of a script are described in the project of its runner. How a package adds a runner of its own: [Runners](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/runners.rst).
 
 ## Docker
 
-`Dockerfile_NonGUI` (API, load and web tests) and `Dockerfile_GUI` (adds Xvfb, Chrome and `je_auto_control`) build an Ubuntu 24.04 image with Python 3.11 that runs as the non-root user `pioneer`. Each has a `selftest` stage that runs the bundled sample in `docker_non_gui_test/` or `docker_gui_test/`:
+`Dockerfile_NonGUI` is for API, load and web tests, `Dockerfile_GUI` adds a virtual display, Chrome and GUI automation. Both run as a user without root rights.
 
 ```bash
 docker build -f Dockerfile_NonGUI -t testpioneer-nongui .
-docker build -f Dockerfile_NonGUI --target selftest -t testpioneer-nongui-selftest .
-docker run --rm testpioneer-nongui-selftest
-```
-
-See [Docker](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/docker.rst) for running your own workflows in the images.
-
-## Project Layout
-
-```text
-test_pioneer/
-├── cli.py              # python -m test_pioneer: run, validate, schema, -e
-├── executor/           # step handlers and the workflow executor (execute_yaml)
-├── runner/             # runner registry and adapters (gui/web/api/load/file-runner)
-├── schema/             # workflow vocabulary and JSON Schema
-├── validation/         # YAML loader and lint rules
-├── variables/          # expressions, env and masked secrets
-├── artifacts/          # run IDs, artifact collection and keep policy
-├── report/             # consolidated JSON, HTML, JUnit and Markdown reports
-├── process/            # programs started by open_program
-└── project/            # create_template_dir starter project
-schema/testpioneer.schema.json   # published workflow schema
-docs/                   # Sphinx documentation
-test/                   # tests
+docker run --rm -v "$(pwd):/work" -w /work testpioneer-nongui python3.11 -m test_pioneer run tests/test.yaml
 ```
 
 ## Documentation
 
-The full documentation is in [`docs/`](https://github.com/Jeffrey-Automations/TestPioneer/tree/main/docs).
+| To | Read |
+|----|------|
+| Start | [Installation](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/installation.rst), [Getting Started](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/getting-started.rst) |
+| Write workflows | [The Workflow File](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/yaml-configuration.rst), [Step Types](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/step-types.rst), [Step Settings](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/step-settings.rst), [Variables, Secrets and Outputs](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/variables.rst), [Runners](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/runners.rst) |
+| Run and check them | [Command Line](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/command-line.rst), [Validation](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/validation.rst), [Continuous Integration](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/continuous-integration.rst), [Docker](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/docker.rst) |
+| Understand a result | [Reports](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/reports.rst), [Runs and Artifacts](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/artifacts.rst), [Troubleshooting](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/troubleshooting.rst) |
+| Look something up | [Python API](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/api-reference.rst), [Upgrading](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/migration.rst), [Changelog](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/changelog.rst) |
 
-- [Getting Started](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/getting-started.rst)
-- [YAML Configuration](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/yaml-configuration.rst)
-- [Validation](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/validation.rst)
-- [Run IDs and Artifacts](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/artifacts.rst)
-- [Consolidated Report](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/reports.rst)
-- [Runners](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/runners.rst)
-- [Step Types](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/step-types.rst)
-- [Variables and Secrets](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/variables.rst)
-- [Docker](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/docker.rst)
-- [API Reference](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/api-reference.rst)
+## Development
 
-## Available Runners
+```bash
+pip install -e ".[all]"
+pip install pytest jsonschema
+pytest
+```
 
-| Runner | Package | Description |
-|--------|---------|-------------|
-| `gui-runner` | [AutoControlGUI](https://github.com/Jeffrey-Automations/AutoControlGUI) | Desktop GUI automation |
-| `web-runner` | [WebRunner](https://github.com/Jeffrey-Automations/WebRunner) | Web browser automation |
-| `api-runner` | [APITestka](https://github.com/Jeffrey-Automations/APITestka) | REST API testing |
-| `load-runner` | [LoadDensity](https://github.com/Jeffrey-Automations/LoadDensity) | Load & stress testing |
-| `file-runner` | [FileAutomation](https://github.com/Jeffrey-Automations/FileAutomation) | File, archive and cloud-storage actions (`FA_*`) |
+```text
+test_pioneer/
+├── cli.py              # the command line
+├── executor/           # runs the steps of a workflow (execute_yaml)
+├── runner/             # the runners and how packages add one
+├── schema/             # the keys of a workflow and the JSON Schema
+├── validation/         # YAML loader and lint rules
+├── variables/          # expressions, env, outputs and masked secrets
+├── artifacts/          # run IDs, collected files and what is kept
+├── report/             # reads the runners' reports, writes ours, compares runs
+├── process/            # programs started by open_program
+└── project/            # the starter project
+schema/                 # published JSON Schema
+action.yml              # GitHub Action
+docs/                   # documentation (Sphinx)
+test/                   # tests
+```
 
-An installed package can add its own runner; see [Runners](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/runners.rst).
+[architecture.md](architecture.md) describes how the parts work together.
 
 ## Security
 
-Report vulnerabilities privately. The policy, supported versions, and operator notes are in [SECURITY.md](SECURITY.md).
+Report vulnerabilities privately. The policy, supported versions and operator notes are in [SECURITY.md](SECURITY.md).
 
 ## License
 

@@ -202,7 +202,7 @@
         },
         "isolated": {
           "type": "boolean",
-          "description": "Run the runner as a sub-process, so that its exit status counts. A step with a timeout always does."
+          "description": "Run the runner as a sub-process, so that it can be stopped and shares nothing with other steps. A step with a timeout always does."
         },
         "env": {
           "type": "object",

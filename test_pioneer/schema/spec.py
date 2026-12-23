@@ -108,7 +108,7 @@ STEP_FIELDS: Mapping[str, Mapping[str, object]] = MappingProxyType({
         "Files or folders the runner writes, relative to the working directory. They are copied "
         "into its artifact directory, where its report is read."),
     "timeout": _seconds("Seconds the step may take. A runner that is still running then is stopped."),
-    "isolated": _flag("Run the runner as a sub-process, so that its exit status counts. "
+    "isolated": _flag("Run the runner as a sub-process, so that it can be stopped and shares nothing with other steps. "
                       "A step with a timeout always does."),
     "env": _variables("Environment variables of what this step starts, in addition to the workflow's env."),
     "outputs": {
