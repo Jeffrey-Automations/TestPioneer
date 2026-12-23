@@ -13,11 +13,9 @@ from test_pioneer.report.readers import ACTION_REPORT, API_REPORT, LOAD_REPORT
 from test_pioneer.runner.adapter import ModuleRunner, RunnerAdapter
 from test_pioneer.runner.plugins import load_plugin_runners
 
-GUI_RUNNER = "gui-runner"
-
 RUNNERS: Mapping[str, RunnerAdapter] = MappingProxyType({
     runner.name: runner for runner in (
-        ModuleRunner(GUI_RUNNER, "je_auto_control", optional=True, report=ACTION_REPORT),
+        ModuleRunner("gui-runner", "je_auto_control", optional=True, report=ACTION_REPORT),
         ModuleRunner("web-runner", "je_web_runner", report=ACTION_REPORT),
         ModuleRunner("api-runner", "je_api_testka", report=API_REPORT),
         ModuleRunner("load-runner", "je_load_density", report=LOAD_REPORT),

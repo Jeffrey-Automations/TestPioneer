@@ -1,7 +1,7 @@
 import logging
+from collections.abc import Callable
 from contextvars import ContextVar, Token
 from logging.handlers import RotatingFileHandler
-from typing import Callable, Optional
 
 from test_pioneer.variables.secrets import mask
 
@@ -32,10 +32,10 @@ test_pioneer_logger.addFilter(_SecretFilter())
 # The run session uses it to write the run's own execution log.
 # 接收每一則步驟訊息 (level, message)，不論是否設定 pioneer_log；run session 用它寫入該次執行的 log。
 StepLogSink = Callable[[str, str], None]
-_step_log_sink: ContextVar[Optional[StepLogSink]] = ContextVar("test_pioneer_step_log_sink", default=None)
+_step_log_sink: ContextVar[StepLogSink | None] = ContextVar("test_pioneer_step_log_sink", default=None)
 
 
-def set_step_log_sink(sink: StepLogSink) -> Token:
+def set_step_log_sink(sink: StepLogSink) -> Token[StepLogSink | None]:
     """
     Send every step message to ``sink`` as well; returns the token that undoes it.
     將每一則步驟訊息也送給 ``sink``；回傳用來還原的 token。
@@ -43,7 +43,7 @@ def set_step_log_sink(sink: StepLogSink) -> Token:
     return _step_log_sink.set(sink)
 
 
-def reset_step_log_sink(token: Token) -> None:
+def reset_step_log_sink(token: Token[StepLogSink | None]) -> None:
     """
     Undo ``set_step_log_sink``.
     還原 ``set_step_log_sink``。
@@ -88,8 +88,8 @@ class TestPioneerHandler(RotatingFileHandler):
         super().emit(record)
 
 
-def step_log_check(enable_logging: bool = False, logger: Optional[logging.Logger] = None,
-                   level: str = "info", message: Optional[str] = None) -> None:
+def step_log_check(enable_logging: bool = False, logger: logging.Logger | None = None,
+                   level: str = "info", message: str | None = None) -> None:
     """
     Log a message if logging is enabled.
     若啟用日誌，則記錄訊息。

@@ -19,7 +19,7 @@ from test_pioneer.schema.spec import (
 
 # Bump the minor part for a backward-compatible addition, the major part when a workflow that
 # used to validate no longer does.
-SCHEMA_VERSION = "1.3.0"
+SCHEMA_VERSION = "1.4.0"
 SCHEMA_DRAFT = "https://json-schema.org/draft/2020-12/schema"
 SCHEMA_ID = ("https://raw.githubusercontent.com/Integration-Automation/TestPioneer/main/"
              "schema/testpioneer.schema.json")
@@ -101,6 +101,23 @@ def _wait_for_schema() -> JsonSchema:
     }
 
 
+def _output_schema() -> JsonSchema:
+    """Schema of one entry of ``outputs``."""
+    return {
+        "type": "object",
+        "description": "Where the value of an output is found once the step has passed.",
+        "required": ["file"],
+        "properties": {
+            "file": {"type": "string", "minLength": 1,
+                     "description": "File written during the run, relative to the working directory."},
+            "key": {"type": "string", "minLength": 1,
+                    "description": "Path of the value in a JSON file, such as data.users.0.id. Without it the whole "
+                                   "text of the file is the value."},
+            "secret": {"type": "boolean", "description": "Mask the value in logs, reports and artifacts."},
+        },
+    }
+
+
 def build_schema() -> JsonSchema:
     """Return a new copy of the workflow JSON Schema (draft 2020-12).
 
@@ -139,6 +156,7 @@ def build_schema() -> JsonSchema:
             "step": _step_schema(),
             "parallel_run": _parallel_run_schema(),
             "wait_for": _wait_for_schema(),
+            "output": _output_schema(),
         },
     }
     return copy.deepcopy(schema)

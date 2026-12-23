@@ -1,184 +1,160 @@
-YAML Configuration
-==================
+The Workflow File
+=================
 
-TestPioneer uses YAML files to define test workflows. Each YAML file describes a
-sequence of steps to execute.
-
-File Structure
---------------
+A workflow is a YAML file with a list of steps. The settings above the list apply to the whole run,
+and all of them are optional.
 
 .. code-block:: yaml
 
-   pioneer_log: "test_pioneer.log"       # Optional: log file path
-   recording_path: "test_video"          # Optional: video recording output (requires GUI extras)
-   artifacts_path: "artifacts"           # Optional: where a run keeps its artifacts
-   keep_artifacts: on_failure            # Optional: on_failure, always or never
-   report_path: "report"                 # Optional: where the consolidated report is written
-   report_formats: [json, html]          # Optional: json, html, junit, markdown; [] for none
-   timeout: 1800                         # Optional: seconds the whole workflow may take
-   env:                                  # Optional: environment variables of what it starts
+   pioneer_log: "test_pioneer.log"
+   timeout: 1800
+   env:
      BASE_URL: http://127.0.0.1:8080
+
    jobs:
      steps:
-       - name: step_name
-         # ... step configuration
+       - name: server_is_up
+         wait_for:
+           url: ${{ env.BASE_URL }}/health
+
+       - name: api_test
+         run: tests/api_test.json
+         with: api-runner
 
 Top-Level Keys
 --------------
 
 .. list-table::
    :header-rows: 1
-   :widths: 20 15 65
+   :widths: 20 18 62
 
    * - Key
-     - Required
-     - Description
-   * - ``pioneer_log``
-     - No
-     - Path to the log file. When set, all step execution logs are written to this file.
-   * - ``recording_path``
-     - No
-     - Path for video recording output (without extension). Requires ``test_pioneer[gui]``.
-   * - ``artifacts_path``
-     - No
-     - Directory that receives ``<run-id>/`` with the artifacts of a run. Defaults to
-       ``artifacts``. See :doc:`artifacts`.
-   * - ``keep_artifacts``
-     - No
-     - ``on_failure`` (default) keeps the artifacts of what did not pass, ``always`` keeps
-       everything, ``never`` keeps nothing.
-   * - ``report_path``
-     - No
-     - Directory of the consolidated report. Defaults to ``report``. See :doc:`reports`.
-   * - ``report_formats``
-     - No
-     - List out of ``json``, ``html``, ``junit`` and ``markdown``. Defaults to ``[json, html]``; an empty list
-       writes no report.
-   * - ``timeout``
-     - No
-     - Seconds the whole workflow may take. No limit by default. See :doc:`step-types`, "Time
-       Limits".
-   * - ``env``
-     - No
-     - Environment variables for every runner and program the workflow starts. See :doc:`variables`.
+     - Default
+     - Meaning
    * - ``jobs``
-     - Yes
-     - Container for the ``steps`` list.
+     - Required
+     - Holds ``steps``, the list of steps.
+   * - ``env``
+     - None
+     - Environment variables for every runner and program the workflow starts, also usable in the
+       file itself. See :doc:`variables`.
+   * - ``timeout``
+     - No limit
+     - Seconds the whole workflow may take. See :ref:`time-limits`.
+   * - ``pioneer_log``
+     - None
+     - File that receives the log of the steps.
+   * - ``recording_path``
+     - None
+     - File, without extension, for a screen recording of the run. Needs the ``gui`` extra and a
+       display.
+   * - ``report_path``
+     - ``report``
+     - Directory of the report. See :doc:`reports`.
+   * - ``report_formats``
+     - ``[json, html]``
+     - Any of ``json``, ``html``, ``junit`` and ``markdown``. An empty list writes no report.
+   * - ``artifacts_path``
+     - ``artifacts``
+     - Directory that receives ``<run-id>/`` with the files of a run. See :doc:`artifacts`.
+   * - ``keep_artifacts``
+     - ``on_failure``
+     - What is kept when the run ends: ``on_failure`` what did not pass, ``always`` everything,
+       ``never`` nothing.
+
+Options of the command line, such as ``--report_path``, take precedence over the file.
 
 Steps
 -----
 
-Each step must have a unique ``name`` key. The step type is determined by which action
-key is present (``run``, ``wait``, ``open_url``, etc.).
+A step has a ``name`` and one **action**, the key that says what it does:
 
 .. code-block:: yaml
 
-   jobs:
-     steps:
-       - name: run_api_test
-         run: tests/api_test.json
-         with: api-runner
+   - name: api_test                 # required, and used once in the workflow
+     run: tests/api_test.json       # the action
+     with: api-runner               # a key that belongs to this action
+     continue_on_error: true        # a setting that every step takes
 
-       - name: wait_for_service
-         wait_for:
-           url: http://127.0.0.1:8080/health
-         timeout: 30
+:doc:`step-types` describes the actions, :doc:`step-settings` the settings.
 
-       - name: run_web_test
-         run: tests/web_test.json
-         with: web-runner
+- Steps run one after the other, in the order of the file. ``parallel_run`` is the way to do several
+  things at once.
+- A step that fails stops the run: the steps after it are cancelled, except those with
+  ``always_run``. A runner that ran to its end and reports failed *tests* makes the run fail too, but
+  the steps after it run. See :ref:`failed-steps`.
+- Names must be unique, also across the files that ``include`` brings in. ``close_program`` and
+  ``${{ steps.NAME.OUTPUT }}`` refer to a step by its name.
+- A key that TestPioneer does not know is ignored when the workflow runs, and reported by
+  ``validate`` (:doc:`validation`).
 
-       - name: open_docs
-         open_url: https://example.com
-         url_open_method: open_new_tab
-
-       - name: launch_app
-         open_program: path/to/program
-         redirect_stdout: output.log
-         redirect_stderr: errors.log
-
-       - name: parallel_tests
-         parallel_run:
-           runners: ["web-runner", "api-runner"]
-           scripts: ["./tests/web.json", "./tests/api.json"]
-
-Rules
+Paths
 -----
 
-- Every step **must** have a ``name`` that no other step of the same workflow has.
-- Duplicate step names cause execution to abort.
-- Steps are executed sequentially in the order they appear, except for
-  ``parallel_run`` which launches sub-processes concurrently.
-- An ``include`` step stands for the steps of another file, and ``tags`` select which steps run. See
-  :doc:`step-types`.
-- If any step fails, the steps after it do not run, except those with ``always_run: true``. A step
-  with ``continue_on_error: true`` does not stop the ones after it. See :doc:`step-types`.
+Every path in a workflow is relative to the directory TestPioneer is started in, not to the workflow
+file. This is also true for a file that another one includes. Start it in the root of the project.
 
-These rules, the key names and the value types can be checked without executing the
-workflow: see :doc:`validation`.
+A Longer Example
+----------------
 
-Full Example
-------------
+It prepares data, tests against a server, tries a test again that sometimes fails, and cleans up
+whatever happens:
 
 .. code-block:: yaml
 
-   pioneer_log: "test_pioneer.log"
-   recording_path: "test_video"
+   timeout: 1800
+   report_formats: [json, html, junit]
+   env:
+     BASE_URL: "http://127.0.0.1:${{ env.PORT || '8080' }}"
+
    jobs:
      steps:
-       # Run an API test
-       - name: run_api_test
-         run: tests/api_test.json
-         with: api-runner
+       - name: get_data
+         download_file: https://example.com/data.zip
+         file_path: downloads/data.zip
 
-       # Wait 5 seconds
-       - name: short_pause
-         wait: 5
-
-       # Wait until a service answers, for 60 seconds at most
-       - name: wait_for_service
-         wait_for:
-           url: http://127.0.0.1:8080/health
-
-       # Run a web test
-       - name: run_web_test
-         run: tests/web_test.json
-         with: web-runner
-
-       # Open a URL in the browser
-       - name: open_docs
-         open_url: https://example.com
-         url_open_method: open_new_tab
-
-       # Launch an external program
-       - name: launch_app
-         open_program: path/to/program
-         redirect_stdout: output.log
-         redirect_stderr: errors.log
-
-       # Run tests in parallel
-       - name: parallel_tests
-         parallel_run:
-           runners: ["web-runner", "api-runner"]
-           scripts: ["./tests/web.json", "./tests/api.json"]
-
-       # Run all JSON files in a folder
-       - name: run_all_in_folder
-         run_folder: tests/regression/
-         with: web-runner
-
-       # Download a file
-       - name: download_asset
-         download_file: https://example.com/asset.zip
-         file_path: ./downloads/asset.zip
-
-       # Unzip
-       - name: extract_asset
+       - name: unpack_data
          unzip_zipfile: true
-         zip_file_path: ./downloads/asset.zip
-         extract_path: ./assets/
+         zip_file_path: downloads/data.zip
+         extract_path: data/
+         password: ${{ secrets.DATA_PASSWORD }}
 
-       # Close the program launched earlier, also when a step in between failed
-       - name: close_launched_app
-         close_program: launch_app
+       - name: start_server
+         open_program: python server.py --port ${{ env.PORT || '8080' }}
+         redirect_stderr: server_err.log
+
+       - name: server_is_up
+         wait_for:
+           url: ${{ env.BASE_URL }}/health
+         timeout: 30
+
+       - name: api_and_load
+         parallel_run:
+           runners: ["api-runner", "load-runner"]
+           scripts: ["tests/api.json", "tests/load.json"]
+         timeout: 600
+
+       - name: checkout
+         run: tests/checkout.json
+         with: web-runner
+         matrix:
+           BROWSER: [chrome, firefox]
+         retry: 1
+         tags: [slow]
+
+       - name: stop_server
+         close_program: start_server
          always_run: true
+
+Help from the Editor
+--------------------
+
+An editor with a YAML language server completes keys and runner names, and marks mistakes, when the
+first line of the workflow names the schema:
+
+.. code-block:: yaml
+
+   # yaml-language-server: $schema=https://raw.githubusercontent.com/Jeffrey-Automations/TestPioneer/main/schema/testpioneer.schema.json
+
+`PyBreeze <https://github.com/Jeffrey-Automations/PyBreeze>`_ is the visual editor of this tool
+family. To build this into another editor, see :ref:`check-unsaved-text`.

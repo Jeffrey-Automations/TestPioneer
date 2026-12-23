@@ -36,11 +36,12 @@ sys.exit(plan.get("exit", 0))
 
 @pytest.fixture(autouse=True)
 def fake_runner(tmp_path_factory, monkeypatch):
-    """Register ``fake-runner`` and put its package on the import path of the sub-processes."""
+    """Register ``fake-runner`` and put its package on the import path, here and in the sub-processes."""
     package = tmp_path_factory.mktemp("packages") / "fake_runner"
     package.mkdir()
     (package / "__init__.py").write_text("", encoding="utf-8")
     (package / "__main__.py").write_text(FAKE_RUNNER, encoding="utf-8")
+    monkeypatch.syspath_prepend(package.parent)
     monkeypatch.setenv("PYTHONPATH", str(package.parent))
     monkeypatch.setattr(registry, "RUNNERS", {
         **registry.RUNNERS, "fake-runner": ModuleRunner("fake-runner", "fake_runner")})

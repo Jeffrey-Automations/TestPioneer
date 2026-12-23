@@ -29,6 +29,7 @@ from test_pioneer.artifacts.context import (
     KEEP_POLICIES,
     checked_run_id,
     new_run_id,
+    slug,
 )
 from test_pioneer.artifacts.store import ArtifactStore, RunDirectoryExistsError
 from test_pioneer.executor.time.deadline import Deadline, earliest
@@ -38,10 +39,11 @@ from test_pioneer.process.process_manager import process_manager_instance
 from test_pioneer.report.formats import DEFAULT_REPORT_FORMATS, DEFAULT_REPORT_PATH, REPORT_FORMATS
 from test_pioneer.report.repeats import in_process_records
 from test_pioneer.report.service import write_reports
+from test_pioneer.runner.failures import count_failures
 from test_pioneer.runner.registry import find_runner
 from test_pioneer.schema.spec import ACTION_KEYS
 from test_pioneer.utils.exception.exceptions import YamlException
-from test_pioneer.variables.secrets import MIN_LENGTH, active_mask, mask, mask_result
+from test_pioneer.variables.secrets import MIN_LENGTH, active_mask, add_secret, mask, mask_result
 
 _RUNNER_ACTIONS = ("run", "run_folder")
 
@@ -59,7 +61,8 @@ class RunOptions:
     the run ends, the programs its ``open_program`` steps started and no step closed; by default
     they keep running and a later run in this process can close them. ``tags`` limits the run to
     the steps with one of these tags, ``skip_tags`` leaves out the steps with one of these; a step
-    without tags always runs.
+    without tags always runs. ``report_folder`` is a folder below the report directory, for a run
+    whose reports must not replace those of another one.
     """
 
     run_id: str | None = None
@@ -70,6 +73,7 @@ class RunOptions:
     close_programs: bool = False
     tags: Sequence[str] = ()
     skip_tags: Sequence[str] = ()
+    report_folder: str | None = None
 
 
 @dataclass(frozen=True)
@@ -135,7 +139,8 @@ def _settings(options: RunOptions, yaml_data: Mapping[str, object]) -> _Settings
     if keep not in KEEP_POLICIES:
         raise YamlException(f"keep_artifacts must be one of {', '.join(KEEP_POLICIES)}, got: {keep!r}")
     report_path = _setting(options.report_path, yaml_data, "report_path", DEFAULT_REPORT_PATH)
-    return _Settings(keep, Path(report_path), _report_formats(options.report_formats, yaml_data),
+    directory = Path(report_path) / slug(options.report_folder) if options.report_folder else Path(report_path)
+    return _Settings(keep, directory, _report_formats(options.report_formats, yaml_data),
                      options.close_programs, checked_timeout(yaml_data.get("timeout"), "timeout"))
 
 
@@ -193,6 +198,8 @@ class RunSession:
         self._started = time.monotonic()
         self.deadline: Deadline | None = None
         self._step: StepResult | None = None
+        self._last_attempt: StepResult | None = None
+        self._late_secrets = False
         self._errors: list[str] = []
         self._programs_before = dict(process_manager_instance.process_dict)
         self._tokens: tuple[Token[RunSession | None], Token[Callable[[str, str], None] | None]] | None = None
@@ -205,9 +212,7 @@ class RunSession:
             self.deadline = Deadline.after(self._settings.timeout, "the workflow")
         self._tokens = (_CURRENT.set(self), set_step_log_sink(self.log))
         self.log("info", f"Run {self.result.run_id} started: {self.result.workflow or 'inline YAML'}")
-        secrets = active_mask()
-        if secrets is not None and secrets.incomplete:
-            self._warn(f"a secret, or a line of one, is shorter than {MIN_LENGTH} characters and is not masked")
+        self._check_mask()
 
     def __exit__(self, exc_type: object, error: BaseException | None, traceback: object) -> None:
         if isinstance(error, KeyboardInterrupt):
@@ -226,6 +231,18 @@ class RunSession:
 
     def _warn(self, message: str) -> None:
         self.result.warnings.append(message)
+
+    def _check_mask(self) -> None:
+        secrets = active_mask()
+        warning = f"a secret, or a line of one, is shorter than {MIN_LENGTH} characters and is not masked"
+        if secrets is not None and secrets.incomplete and warning not in self.result.warnings:
+            self._warn(warning)
+
+    def add_secret(self, secret: str) -> None:
+        """Mask a value that a step has just handed over, also in what the run has written so far."""
+        add_secret(secret)
+        self._late_secrets = True
+        self._check_mask()
 
     def _open_store(self) -> None:
         if self._store is None:
@@ -275,6 +292,9 @@ class RunSession:
     def run_step(self, step: Mapping[str, object], call: Callable[[], bool]) -> bool:
         """Run one step through ``call`` and record its outcome; an exception passes through."""
         record = StepResult(str(step.get("name")), _action_of(step), Status.PASSED, started_at=utc_now())
+        last, self._last_attempt = self._last_attempt, None
+        if last is not None:
+            record.attempts, record.started_at = last.attempts + 1, last.started_at
         self.result.steps.append(record)
         self._step, self._errors = record, []
         first_runner = len(self.result.runners)
@@ -294,7 +314,19 @@ class RunSession:
             raise
         finally:
             self._end_step(record, started, self.result.runners[first_runner:])
+            if last is not None:
+                record.duration_ms += last.duration_ms
+            if record.flaky and last is not None:
+                record.message = f"passed on attempt {record.attempts}; before: {last.message or last.status.value}"
         return succeeded
+
+    def retry_step(self) -> None:
+        """Set the outcome of the last step aside: the next ``run_step`` is another attempt at it."""
+        self._last_attempt = last = self.result.steps.pop()
+        for runner in self.result.runners:
+            if runner.step == last.name:
+                runner.retried = True
+        self.log("warning", f"Step {last.name!r} is tried again after attempt {last.attempts}")
 
     def _add_runner_that_never_started(self, step: Mapping[str, object], record: StepResult) -> None:
         """Give a ``run``/``run_folder`` step that was refused its runner entry, as an error."""
@@ -378,7 +410,7 @@ class RunSession:
         self._mask_files(directory, label)
 
     def _mask_files(self, directory: Path, label: str) -> None:
-        """Remove the secrets from what the runner wrote into its artifact directory."""
+        """Remove the secrets from the text files below a directory."""
         secrets = active_mask()
         if secrets is None:
             return
@@ -422,6 +454,8 @@ class RunSession:
         store = self._store
         if store is not None:
             self._stop_log(store)
+            if self._late_secrets:
+                self._mask_files(store.run_dir, "the run")
             self._settle_artifacts(store)
         mask_result(result)
         self._write_reports()
@@ -430,7 +464,8 @@ class RunSession:
 
     def _settle_artifacts(self, store: ArtifactStore) -> None:
         """Apply the keep policy and list what is kept."""
-        failed = self.result.status is not Status.PASSED
+        # What a step left behind before a later attempt passed shows why it is flaky.
+        failed = self.result.status is not Status.PASSED or bool(self.result.flaky_steps())
         keep = self._settings.keep
         keep_run = keep == KEEP_ALWAYS or (keep == KEEP_ON_FAILURE and failed)
         try:
@@ -495,7 +530,8 @@ def in_process_runner(runner: str, script: str, artifacts: object = None,
 
     The runner sees ``TEST_PIONEER_RUN_ID`` and ``TEST_PIONEER_ARTIFACT_DIR`` while it runs.
     ``artifacts`` is the step's ``artifacts`` value and ``environment`` the variables of its
-    ``env``. Outside ``execute_yaml`` only these are set.
+    ``env``. Outside ``execute_yaml`` only these are set. A failed action of the script makes the
+    execution ``failed``, as the exit status of a sub-process does.
     """
     session = current_session()
     if session is None:
@@ -506,14 +542,18 @@ def in_process_runner(runner: str, script: str, artifacts: object = None,
     invocation.in_process = True
     status, message = Status.PASSED, None
     try:
-        with _environment({**(environment or {}), **invocation.environment}), tee_output(invocation.directory):
+        with _environment({**(environment or {}), **invocation.environment}), \
+                tee_output(invocation.directory), count_failures(runner) as failures:
             yield
+            failed = failures()
+        if failed:
+            status, message = Status.FAILED, f"{failed} action(s) failed"
     except KeyboardInterrupt:
         status = Status.CANCELLED
         raise
     except Exception as error:
-        # The runners report a failed action in their own records, not by raising, so an
-        # exception here means the call could not be completed.
+        # A failed action is counted, not raised, so an exception here means that the call
+        # could not be completed.
         status, message = Status.ERROR, repr(error)
         raise
     finally:

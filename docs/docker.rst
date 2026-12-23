@@ -1,65 +1,50 @@
 Docker
 ======
 
-TestPioneer provides two Dockerfile configurations for running tests in containerized
-environments.
+The repository has two Dockerfiles. Both build an Ubuntu 24.04 image with Python 3.11 that runs as the
+user ``pioneer``, not as root.
 
-Non-GUI Docker Image
---------------------
+.. list-table::
+   :header-rows: 1
+   :widths: 30 70
 
-For API, Load, and Web tests that don't require a display:
+   * - File
+     - For
+   * - ``Dockerfile_NonGUI``
+     - API, load and web tests that need no display
+   * - ``Dockerfile_GUI``
+     - The same, with Xvfb, Google Chrome with ChromeDriver, the GUI libraries and ``je_auto_control``
 
 .. code-block:: bash
 
    docker build -f Dockerfile_NonGUI -t testpioneer-nongui .
-
-This image includes:
-
-- Ubuntu 24.04
-- Python 3.11 (compiled from source)
-- TestPioneer with non-GUI dependencies
-- A non-root ``pioneer`` user, which containers run as
-
-GUI Docker Image
-----------------
-
-For tests that require GUI automation and screen recording:
-
-.. code-block:: bash
-
    docker build -f Dockerfile_GUI -t testpioneer-gui .
 
-This image includes everything in the non-GUI image, plus:
+Running Your Workflows
+----------------------
 
-- Xvfb (X Virtual Framebuffer)
-- Google Chrome + ChromeDriver
-- GUI libraries (GTK, OpenGL, X11)
-- ``je_auto_control`` for GUI automation
-
-Running Tests in Docker
------------------------
-
-Non-GUI example:
+Mount the project and start in it, since the paths of a workflow are relative to that directory:
 
 .. code-block:: bash
 
-   docker run --rm -v $(pwd)/tests:/app/tests testpioneer-nongui \
-     python3.11 -m test_pioneer -e /app/tests/api_test.yaml
+   docker run --rm -v "$(pwd):/work" -w /work testpioneer-nongui \
+     python3.11 -m test_pioneer run tests/test.yaml
 
-GUI example (with virtual display):
+For GUI tests, start the virtual display first:
 
 .. code-block:: bash
 
-   docker run --rm -v $(pwd)/tests:/app/tests testpioneer-gui \
-     bash -c "Xvfb :99 -screen 0 1920x1080x24 & export DISPLAY=:99 && \
-     python3.11 -m test_pioneer -e /app/tests/gui_test.yaml"
+   docker run --rm -v "$(pwd):/work" -w /work -e DISPLAY=:99 testpioneer-gui \
+     sh -c "Xvfb :99 -screen 0 1920x1080x24 >/dev/null 2>&1 & exec python3.11 -m test_pioneer run tests/gui.yaml"
 
-Self-test Images
-----------------
+The container ends with the exit status of the run. The reports and artifacts are in the mounted project;
+the user ``pioneer`` must be allowed to write there.
 
-Each Dockerfile has a second stage, ``selftest``, that adds the bundled sample
-(``docker_non_gui_test/`` or ``docker_gui_test/``) and runs it as the default command.
-Use it to check that an image works before pointing it at your own tests:
+Checking an Image
+-----------------
+
+Each Dockerfile has a stage ``selftest`` that adds a sample (``docker_non_gui_test/`` or
+``docker_gui_test/``) and runs it:
 
 .. code-block:: bash
 
@@ -68,14 +53,3 @@ Use it to check that an image works before pointing it at your own tests:
 
    docker build -f Dockerfile_GUI --target selftest -t testpioneer-gui-selftest .
    docker run --rm testpioneer-gui-selftest
-
-The GUI self-test starts Xvfb on display ``:99`` when the container starts. A build
-without ``--target`` produces the plain base image described above.
-
-CI/CD Integration
------------------
-
-The project includes GitHub Actions CI that runs both unit and integration tests on
-Python 3.11 to 3.14. See ``.github/workflows/ci.yml`` for the full configuration.
-
-Test artifacts (videos and logs) are uploaded automatically on each CI run.

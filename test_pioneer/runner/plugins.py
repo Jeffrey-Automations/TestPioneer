@@ -41,6 +41,6 @@ def load_plugin_runners(reserved: Collection[str]) -> dict[str, RunnerAdapter]:
             continue
         try:
             found[entry.name] = _load(entry)
-        except Exception as error:  # pylint: disable=broad-exception-caught  # it runs the package's own code
+        except Exception as error:  # noqa: BLE001  # pylint: disable=broad-exception-caught  # package code
             test_pioneer_logger.warning("Runner %s could not be loaded: %r", entry.name, error)
     return found

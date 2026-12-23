@@ -43,6 +43,12 @@ content-type = "text/markdown"
 find = { namespaces = false }
 
 [project.optional-dependencies]
+web = ["je_web_runner>=0.0.94"]
+api = ["je_api_testka>=0.0.148"]
+load = ["je_load_density>=0.0.79"]
+file = ["automation-file>=0.0.54"]
+# The runners an installation without extras still brings along until version 1.0
+all = ["je_web_runner>=0.0.94", "je_api_testka>=0.0.148", "je_load_density>=0.0.79", "automation-file>=0.0.54"]
 gui = ["je_auto_control>=0.0.229"]
 
 [tool.pytest.ini_options]
@@ -51,5 +57,30 @@ python_files = ["test_*.py"]
 addopts = "--ignore=test/unit_test"
 
 [tool.bandit]
-exclude_dirs = ["test"]
-skips = ["B101"]
+# A pattern on the path from the repository root: a bare "test" would leave out test_pioneer too.
+exclude_dirs = ["./test/*"]
+# Importing subprocess is no finding by itself; B602 to B607 judge every call.
+skips = ["B404"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+extend-exclude = ["test/unit_test"]
+
+[tool.ruff.lint]
+# pycodestyle, pyflakes, import order, current syntax, likely bugs, complexity, blind excepts
+select = ["E", "F", "W", "I", "UP", "B", "C90", "BLE", "PLE", "PLW"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 10
+
+[tool.mypy]
+strict = true
+python_version = "3.11"
+files = ["test_pioneer", "scripts"]
+
+# The runner packages and gevent are looked up at run time; what they ship must not decide the result.
+[[tool.mypy.overrides]]
+module = ["automation_file.*", "gevent.*", "je_api_testka.*", "je_auto_control.*", "je_load_density.*", "je_web_runner.*"]
+follow_imports = "skip"
+ignore_missing_imports = true

@@ -1,49 +1,12 @@
 Getting Started
 ===============
 
-Features
---------
+This page takes one example from an empty folder to a report: a workflow that starts a small web
+site, tests it with the API runner, then runs an API script and a load test side by side. It needs
+``pip install "test_pioneer[all]"`` (:doc:`installation`), no browser and no external service.
 
-- **Multi-type testing** -- GUI, Web, API, and Load/Stress testing via pluggable runners
-- **YAML configuration** -- Human-readable test workflows, easy to maintain and version control
-- **Workflow validation** -- Check a workflow against a versioned JSON Schema and lint rules before anything runs
-- **Parallel execution** -- Run multiple test scripts concurrently with different runners
-- **Run artifacts** -- Every run has an ID; the output, exit code and files of each runner that fails are kept
-- **One report** -- The results of every runner are merged into a single JSON and HTML report, with optional JUnit XML and Markdown
-- **Video recording** -- Built-in test session recording for debugging (requires GUI extras)
-- **Flow control** -- Time limits for a step or the whole workflow, waiting until a service is ready, and steps that run even after a failure
-- **Process management** -- Launch/terminate external programs with stdout/stderr redirection
-- **Cross-platform** -- Windows, macOS, and Linux (Python 3.11+)
-
-Requirements
-------------
-
-- Python 3.11 or higher
-
-Installation
-------------
-
-Install the base package:
-
-.. code-block:: bash
-
-   pip install test_pioneer
-
-With GUI automation support:
-
-.. code-block:: bash
-
-   pip install test_pioneer[gui]
-
-Quick Start
------------
-
-One complete example: a workflow that starts a small web site, tests it with the API runner,
-then runs an API script and a load test in parallel. It needs only ``pip install test_pioneer``;
-no browser and no external service.
-
-1. Project Layout
-^^^^^^^^^^^^^^^^^
+1. Create the Project
+---------------------
 
 .. code-block:: text
 
@@ -56,18 +19,17 @@ no browser and no external service.
    └── site/
        └── index.html         # the page the example serves and tests
 
-Create the folders and the page.
-
 .. code-block:: bash
 
    mkdir tests
    mkdir site
    echo "<html><body>hello</body></html>" > site/index.html
 
-2. Runner Scripts
-^^^^^^^^^^^^^^^^^
+2. Write the Runner Scripts
+---------------------------
 
-A runner script is a JSON list of actions. Each one ends by writing its runner's report.
+A runner script is a JSON list of actions. Each one here ends by writing its runner's report, so
+that the single tests appear in the report of the run.
 
 ``tests/api_smoke.json``
 
@@ -79,7 +41,7 @@ A runner script is a JSON list of actions. Each one ends by writing its runner's
      ["AT_generate_json_report", {"json_file_name": "api_smoke"}]
    ]
 
-``tests/api_pages.json`` requests a page that does not exist, on purpose, to show what a failure
+``tests/api_pages.json`` asks for a page that does not exist, on purpose, to show what a failure
 looks like.
 
 .. code-block:: json
@@ -103,8 +65,10 @@ looks like.
      ["LD_generate_json_report", {"json_file_name": "load_home"}]
    ]
 
-3. The Workflow
-^^^^^^^^^^^^^^^
+The actions of each runner are described in the documentation of that runner (:doc:`runners`).
+
+3. Write the Workflow
+---------------------
 
 ``tests/test.yaml``
 
@@ -136,15 +100,14 @@ looks like.
          close_program: start_site
          always_run: true
 
-Steps run in order. ``run`` executes one script with one runner; ``wait_for`` waits until the site
-answers, and ``parallel_run`` starts one process per script and waits for all of them. A failed step
-stops the run, but ``always_run`` steps still run, so the site is always closed. A report with a relative name goes into the run's
-artifact directory, where TestPioneer reads it; for a file that a runner writes somewhere else, add
-``artifacts: ["path/to/file"]`` to the step. Every path is relative to the directory you start
-TestPioneer in. :doc:`yaml-configuration` and :doc:`step-types` describe every key.
+- Steps run in order. A failed step stops the run, except for steps with ``always_run``, so the site
+  is closed in any case.
+- ``wait_for`` goes on as soon as the site answers. ``run`` executes one script with one runner;
+  ``parallel_run`` starts one process per script and waits for all of them.
+- Every path is relative to the directory you start TestPioneer in.
 
-4. Validate
-^^^^^^^^^^^
+4. Check It
+-----------
 
 .. code-block:: bash
 
@@ -154,32 +117,39 @@ TestPioneer in. :doc:`yaml-configuration` and :doc:`step-types` describe every k
 
    Checked 1 file(s): 0 error(s), 0 warning(s)
 
-Nothing is executed. The YAML syntax, the workflow JSON Schema and the lint rules are checked,
-and each problem is reported with its line and column, for example:
+Nothing is executed. A mistake is reported with its place and, where there is one, a suggestion:
 
 .. code-block:: text
 
    tests/test.yaml:16:13: error: jobs.steps[2].with: 'api-runer' is not one of: gui-runner, web-runner, api-runner, load-runner, file-runner. Did you mean 'api-runner'? [schema-enum]
 
-The command exits with status 1 on an error. See :doc:`validation`.
-
-5. Run Locally
-^^^^^^^^^^^^^^
+5. Run It
+---------
 
 .. code-block:: bash
 
    python -m test_pioneer run tests/test.yaml
 
+The output of the runners is followed by a summary:
+
 .. code-block:: text
 
-   Run 20261008T041404Z-1c9e7a52 failed: 3 runner execution(s) (2 passed, 1 failed); artifacts: artifacts/20261008T041404Z-1c9e7a52; 99 recorded test(s), 1 not passed
+   Run 20261223T093219Z-8afa51e3 failed: 3 runner execution(s) (2 passed, 1 failed); artifacts: artifacts/20261223T093219Z-8afa51e3; 94 recorded test(s), 1 not passed
    Report: report/testpioneer-report.json
    Report: report/testpioneer-report.html
 
-The run failed, and the command exited with status 1, because ``api_pages.json`` recorded a
-failed request. (The number of recorded tests changes from run to run: it includes every request
-of the load test.) Open ``report/testpioneer-report.html`` to see which one. Then create the page
-and run again:
+The run failed, as planned, and the command exited with status 1. (The number of recorded tests
+differs from run to run: every request of the load test is one.) Open
+``report/testpioneer-report.html``:
+
+.. image:: images/report.png
+   :alt: The report of the failed run. It says that 1 of 5 steps did not pass, shows the steps by
+         time, and names the failed request with its message, 404 File not found.
+
+6. Fix It
+---------
+
+Create the page that was missing and run again:
 
 .. code-block:: bash
 
@@ -188,149 +158,43 @@ and run again:
 
 .. code-block:: text
 
-   Run 20261008T041429Z-427f5a29 passed: 3 runner execution(s) (3 passed); 99 recorded test(s), 0 not passed
+   Run 20261223T093228Z-cfc8246d passed: 3 runner execution(s) (3 passed); 100 recorded test(s), 0 not passed
    Report: report/testpioneer-report.json
    Report: report/testpioneer-report.html
 
-``python -m test_pioneer -e tests/test.yaml`` executes the same workflow and writes the same
-files, but always exits with status 0, as it did in earlier versions. In Python:
-
-.. code-block:: python
-
-   from test_pioneer import execute_yaml
-
-   result = execute_yaml("tests/test.yaml")
-   print(result.status.value, result.summary())
-
-A YAML string can be executed directly:
-
-.. code-block:: python
-
-   yaml_content = """
-   jobs:
-     steps:
-       - name: my_test
-         run: tests/api_smoke.json
-         with: api-runner
-   """
-   execute_yaml(yaml_content, yaml_type="String")
-
-6. Where the Output Goes
-^^^^^^^^^^^^^^^^^^^^^^^^
+What a Run Leaves Behind
+------------------------
 
 .. list-table::
    :header-rows: 1
-   :widths: 34 22 44
+   :widths: 40 22 38
 
    * - Path
      - Written
      - Content
-   * - ``report/testpioneer-report.html``
-     - Every run
-     - One page for the whole run: steps, each runner execution, the tests it recorded, links to
-       its artifacts.
-   * - ``report/testpioneer-report.json``
-     - Every run
-     - The same result for programs. ``--report_formats json,html,junit`` adds
-       ``report/testpioneer-junit.xml``.
+   * - ``report/``
+     - Every run, replacing the one before
+     - The report for people (HTML) and for programs (JSON). See :doc:`reports`.
    * - ``artifacts/<run-id>/runners/<runner>/<nn>-<step>/``
-     - A runner that did not pass
-     - ``stdout.log``, ``stderr.log``, the runner's own report, and ``collected/`` with the files
-       named under ``artifacts:``.
+     - For a runner that did not pass
+     - Its output, its own report, and the files the step names under ``artifacts``. See
+       :doc:`artifacts`.
    * - ``artifacts/<run-id>/testpioneer/``
-     - A run that did not pass
-     - ``execution.log`` (what TestPioneer did) and ``manifest.json`` (the result).
+     - For a run that did not pass
+     - ``execution.log``, what TestPioneer did, and ``manifest.json``, the result.
    * - ``test_pioneer.log``
      - When ``pioneer_log`` is set
-     - Step log.
+     - The log of the steps.
    * - ``site_out.log``, ``site_err.log``
-     - When ``redirect_stdout`` / ``redirect_stderr`` are set
-     - Output of the program started by ``open_program``.
+     - When ``redirect_stdout`` and ``redirect_stderr`` are set
+     - The output of the program that ``open_program`` started.
 
-A run that passed leaves nothing under ``artifacts/``. ``--keep_artifacts always``, or
-``keep_artifacts: always`` in the workflow, keeps everything; ``artifacts_path`` and
-``report_path`` move the two folders. See :doc:`artifacts` and :doc:`reports`.
+Add ``/report/`` and ``/artifacts/`` to ``.gitignore``.
 
-7. Run in CI
-^^^^^^^^^^^^
+Next
+----
 
-.. code-block:: yaml
-
-   name: tests
-   on: [push, pull_request]
-   jobs:
-     test:
-       runs-on: ubuntu-latest
-       steps:
-         - uses: actions/checkout@v7
-         - uses: actions/setup-python@v7
-           with:
-             python-version: "3.12"
-         - run: pip install test_pioneer
-         - name: Validate the workflow
-           run: python -m test_pioneer validate tests/test.yaml
-         - name: Run the workflow
-           run: python -m test_pioneer run tests/test.yaml --report_formats json,html,junit
-         - name: Keep the report and the artifacts
-           if: always()
-           uses: actions/upload-artifact@v7
-           with:
-             name: testpioneer
-             path: |
-               report/
-               artifacts/
-
-``validate`` fails the job in seconds when the workflow is wrong, ``run`` fails it when a test
-fails, and the upload step keeps the report either way.
-
-8. Open the Workflow in an Editor
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-
-`PyBreeze <https://github.com/Jeffrey-Automations/PyBreeze>`_ is the visual editor of this
-tool family. Any editor with a YAML language server completes keys and runner names from the
-schema when the workflow starts with this line:
-
-.. code-block:: yaml
-
-   # yaml-language-server: $schema=https://raw.githubusercontent.com/Integration-Automation/TestPioneer/main/schema/testpioneer.schema.json
-
-An editor can also check text that is not saved yet: ``python -m test_pioneer validate --format
-json -`` reads the workflow from standard input and prints its problems with line and column
-(:doc:`validation`).
-
-A starter ``.TestPioneer`` directory with a sample YAML file is created with:
-
-.. code-block:: python
-
-   from test_pioneer import create_template_dir
-
-   create_template_dir()
-
-9. Troubleshooting
-^^^^^^^^^^^^^^^^^^
-
-.. list-table::
-   :header-rows: 1
-   :widths: 40 60
-
-   * - What you see
-     - Cause and fix
-   * - ``validate`` reports ``missing-file``
-     - Script paths are relative to the directory you run from. Run from the project root, or
-       pass ``--base_dir``.
-   * - The run is ``failed`` although every runner exited normally
-     - A runner recorded a failed test in its report. The HTML report lists it; the raw file is
-       under ``artifacts/<run-id>/runners/``.
-   * - Warning ``artifact pattern ... matched no file written by this runner``
-     - The script did not write the file that the step names under ``artifacts:``: its last action
-       is not a ``*_generate_json_report``, the path is a different one, or (web and GUI runners)
-       recording was not switched on with ``WR_set_record_enable`` / ``AC_set_record_enable``.
-   * - A failed test does not fail the CI job
-     - The job uses ``-e``, which always exits with status 0. Use ``run``.
-   * - ``gui-runner`` is reported as not installed
-     - Install the extra: ``pip install test_pioneer[gui]``.
-   * - ``start_site`` fails, or the API tests cannot connect
-     - ``python`` is not on the ``PATH`` (use ``python3`` or a full path in ``open_program``), or
-       port 8765 is taken.
-
-Upgrading from an earlier version? See :doc:`migration`.
+- :doc:`step-types` lists everything a step can do, :doc:`step-settings` what every step can be told.
+- :doc:`continuous-integration` runs the same workflow for every push.
+- :doc:`variables` keeps addresses and passwords out of the file.
+- :doc:`api-reference` runs a workflow from Python.

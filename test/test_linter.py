@@ -203,7 +203,9 @@ class TestRunnerPackages:
     def test_missing_core_package_in_parallel_run(self, _installed):
         body = "    - name: a\n      parallel_run:\n        runners: [api-runner]\n        scripts: [a.json]\n"
         (problem,) = _lint(_steps(body))
-        assert problem.message == "'api-runner' needs the 'je_api_testka' package, which is not installed here."
+        assert problem.message == (
+            "'api-runner' needs the 'je_api_testka' package, which is not installed here."
+            " Install it with: pip install test_pioneer[api]")
         assert problem.path == ("jobs", "steps", 0, "parallel_run", "runners", 0)
 
     @patch(INSTALLED, return_value=False)

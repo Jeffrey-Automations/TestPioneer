@@ -1,8 +1,9 @@
 """Tests for test_pioneer.executor.pioneer_executor"""
-import pytest
 from unittest.mock import patch
 
-from test_pioneer.executor.pioneer_executor import execute_yaml, _validate_steps
+import pytest
+
+from test_pioneer.executor.pioneer_executor import _validate_steps, execute_yaml
 from test_pioneer.executor.workflow_file import read_workflow
 from test_pioneer.utils.exception.exceptions import WrongInputException, YamlException
 

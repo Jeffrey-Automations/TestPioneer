@@ -1,223 +1,210 @@
-API Reference
-=============
+Python API
+==========
 
-TestPioneer exposes its public functions from the top-level package: ``execute_yaml`` and
-``create_template_dir`` run and scaffold workflows; ``validate_yaml``, ``lint_yaml``,
-``load_yaml`` and ``get_yaml_schema`` check them without executing anything.
+Everything here is imported from ``test_pioneer``. ``execute_yaml`` runs a workflow, ``compare_reports``
+compares runs, ``create_template_dir`` creates a starter project; the other functions check a workflow
+without running it.
+
+.. code-block:: python
+
+   from test_pioneer import RunOptions, execute_yaml, lint_yaml
+
+   if lint_yaml("tests/test.yaml").ok:
+       result = execute_yaml("tests/test.yaml", options=RunOptions(tags=["smoke"]))
+       print(result.status.value, result.summary())
+
+Functions that read a workflow take ``stream`` and ``yaml_type``: a path with ``"File"``, the default, or
+the YAML text itself with ``"String"``. Another ``yaml_type`` raises ``WrongInputException``.
+
+Running
+-------
 
 execute_yaml
-------------
+^^^^^^^^^^^^
 
 .. code-block:: python
 
-   from test_pioneer import RunOptions, execute_yaml
+   execute_yaml(stream, yaml_type="File", options=None) -> RunResult
 
-   result = execute_yaml(stream, yaml_type="File", options=None)
+Runs a workflow and returns what happened.
 
-Execute a YAML test workflow and return what happened.
+``options`` is a ``RunOptions``. A field that is left out is taken from the key of the same name in the
+workflow, then from its default.
 
-**Parameters:**
+.. list-table::
+   :header-rows: 1
+   :widths: 28 72
 
-- ``stream`` (str) -- Path to a YAML file, or a YAML string.
-- ``yaml_type`` (str) -- ``"File"`` (default) to read from a file path, or ``"String"``
-  to parse the stream as a YAML string directly.
-- ``options`` (RunOptions | None) -- ``RunOptions(run_id=None, artifacts_path=None,
-  keep_artifacts=None, report_path=None, report_formats=None, close_programs=False, tags=(),
-  skip_tags=())``. A field
-  left at ``None`` is read from the workflow key of the same name and then defaulted; a run ID is
-  generated. ``close_programs`` closes, when the run ends, the programs that its ``open_program``
-  steps started and no step closed. ``tags`` and ``skip_tags`` select steps (:doc:`step-types`).
+   * - Field of ``RunOptions``
+     - Meaning
+   * - ``run_id``
+     - Name of the run (:doc:`artifacts`).
+   * - ``artifacts_path``, ``keep_artifacts``
+     - Where artifacts go and what is kept.
+   * - ``report_path``, ``report_formats``
+     - Where the report goes, and its formats as a list.
+   * - ``report_folder``
+     - A folder below the report directory, for runs that must not replace each other's reports.
+   * - ``tags``, ``skip_tags``
+     - Lists of tags to select steps by (:ref:`tags`).
+   * - ``close_programs``
+     - ``True`` closes, when the run ends, the programs that no step closed. Off by default; the command
+       ``run`` switches it on.
 
-**Returns:** a ``RunResult`` (see :doc:`artifacts`) with these attributes:
+The ``RunResult`` (:ref:`run-result`) has:
 
-- ``run_id`` (str) and ``status`` (``Status.PASSED``, ``FAILED``, ``ERROR`` or ``CANCELLED``).
-- ``steps`` -- one ``StepResult`` per step: ``name``, ``action``, ``status``, ``message``, timing.
-- ``runners`` -- one ``RunnerResult`` per runner execution: ``runner``, ``script``, ``step``,
-  ``status``, ``exit_code``, ``message``, ``artifact_dir``, ``artifacts``, timing, and from the
-  runner's own report ``cases`` (``CaseResult``: ``name``, ``status``, ``message``) and ``report``.
-- ``artifact_dir`` (str | None) -- the run's artifact directory when it was kept.
-- ``reports`` -- the consolidated report files that were written (see :doc:`reports`).
-- ``warnings`` -- problems with artifacts or reports that did not affect the run.
-- ``summary()``, ``case_summary()`` and ``to_dict()`` -- runner executions by status, recorded
-  tests by status, and the JSON form of the manifest and the JSON report.
+.. list-table::
+   :header-rows: 1
+   :widths: 28 72
 
-**Raises:**
+   * - Attribute
+     - Content
+   * - ``run_id``, ``status``
+     - ``status`` is ``Status.PASSED``, ``FAILED``, ``ERROR`` or ``CANCELLED``.
+   * - ``steps``
+     - A ``StepResult`` per step: ``name``, ``action``, ``status``, ``message``, ``attempts``, ``flaky`` and its
+       times.
+   * - ``runners``
+     - A ``RunnerResult`` per runner execution: ``runner``, ``script``, ``step``, ``status``, ``exit_code``,
+       ``message``, ``artifact_dir``, ``artifacts``, ``report``, ``cases``, ``retried`` and its times. A case has a
+       ``name``, a ``status`` and a ``message``.
+   * - ``artifact_dir``
+     - The artifact directory of the run, or ``None`` when nothing was kept.
+   * - ``reports``
+     - The report files that were written.
+   * - ``warnings``
+     - Problems that did not change the outcome.
+   * - ``summary()``, ``case_summary()``
+     - Runner executions and recorded tests, counted by status.
+   * - ``flaky_steps()``
+     - The steps that passed only on a later attempt.
+   * - ``to_dict()``
+     - The content of the JSON report.
 
-- ``YamlException`` -- If the YAML is invalid, missing ``jobs`` or ``steps``.
-- ``WrongInputException`` -- If ``yaml_type`` is not ``"File"`` or ``"String"``.
-- ``YamlException`` -- Also if ``artifacts_path``, ``keep_artifacts``, ``report_path`` or
-  ``report_formats`` has an invalid value.
-- ``WrongInputException`` -- Also if ``options.run_id`` is not a safe directory name.
-- ``ExecutorException`` -- If recording setup fails.
+It raises
 
-An exception raised by a step still propagates, as before; the run is recorded as ``error``
-first.
+- ``YamlException`` when the workflow, or an option such as ``keep_artifacts``, cannot be used;
+- ``WrongInputException`` for a ``run_id`` that is not a safe directory name;
+- ``ExecutorException`` when the screen recording cannot be set up;
+- and whatever a step raised, such as ``FileNotFoundError``, once the run is recorded and its
+  ``always_run`` steps are done.
 
-**Example:**
+A failed test raises nothing: look at ``status``.
+
+compare_reports
+^^^^^^^^^^^^^^^
 
 .. code-block:: python
 
-   # From file
-   execute_yaml("path/to/test.yaml")
+   compare_reports(paths) -> list[Comparison]
 
-   # From string
-   execute_yaml("""
-   jobs:
-     steps:
-       - name: test
-         run: tests/test.json
-         with: api-runner
-   """, yaml_type="String")
+Compares the newest run of each workflow with the runs before it (:ref:`comparing-runs`). ``paths`` are JSON
+reports or manifests. A ``Comparison`` has ``workflow``, ``run_id``, ``earlier`` (the number of runs before), the
+lists ``new_failures``, ``still_failing``, ``fixed``, ``flaky`` and ``slower``, whose entries have a ``name`` and a
+``detail``, and ``to_dict()``. A file that is not a report raises ``WrongInputException``.
+
+.. code-block:: python
+
+   for comparison in compare_reports(["history/1.json", "history/2.json"]):
+       for finding in comparison.new_failures:
+           print(finding.name, finding.detail)
 
 create_template_dir
--------------------
+^^^^^^^^^^^^^^^^^^^
 
 .. code-block:: python
 
-   from test_pioneer import create_template_dir
+   create_template_dir(project_path=None, parent_name=".TestPioneer") -> None
 
-   create_template_dir(project_path=None, parent_name=".TestPioneer")
+Creates the starter project of ``init`` in ``project_path``, by default the working directory, in a folder
+named ``parent_name``.
 
-Create a template project directory with a sample YAML workflow file.
-
-**Parameters:**
-
-- ``project_path`` (str | None) -- Base directory path. Defaults to the current
-  working directory.
-- ``parent_name`` (str) -- Name of the template directory. Defaults to ``".TestPioneer"``.
-
-**Example:**
-
-.. code-block:: python
-
-   # Create in current directory
-   create_template_dir()
-
-   # Create in a specific location
-   create_template_dir(project_path="/home/user/projects", parent_name="my_tests")
-
-validate_yaml
--------------
-
-.. code-block:: python
-
-   from test_pioneer import validate_yaml
-
-   result = validate_yaml(stream, yaml_type="File")
-
-Check a workflow's YAML syntax and its structure against the JSON Schema. Nothing is executed.
-
-**Parameters:**
-
-- ``stream`` (str) -- Path to a YAML file, or a YAML string.
-- ``yaml_type`` (str) -- ``"File"`` (default) or ``"String"``, as in ``execute_yaml``.
-
-**Returns:** a ``ValidationResult`` with these attributes:
-
-- ``ok`` (bool) -- ``True`` when there is no error. Warnings do not count.
-- ``diagnostics`` -- every ``Diagnostic``, in document order.
-- ``errors`` / ``warnings`` -- the diagnostics of each severity.
-- ``source`` (str | None) -- the file path, or ``None`` for a YAML string.
-- ``to_dict()`` -- the JSON form printed by ``validate --format json``.
-
-Each ``Diagnostic`` has ``severity`` (``Severity.ERROR`` or ``Severity.WARNING``), ``code``,
-``message``, ``path`` (a tuple such as ``("jobs", "steps", 0, "with")``), ``line`` and ``column``
-(starting at 1, or ``None``) and ``source`` (``"yaml"``, ``"schema"`` or ``"lint"``).
-
-**Raises:**
-
-- ``WrongInputException`` -- If ``yaml_type`` is not ``"File"`` or ``"String"``. A file that
-  cannot be read and a YAML syntax error are returned as diagnostics, not raised.
+Checking
+--------
 
 lint_yaml
----------
+^^^^^^^^^
 
 .. code-block:: python
 
-   from test_pioneer import lint_yaml
-   from test_pioneer.validation import LintOptions
+   lint_yaml(stream, yaml_type="File", options=None) -> ValidationResult
 
-   result = lint_yaml(stream, yaml_type="File", options=None)
-
-Run ``validate_yaml`` and then the lint rules: duplicate step names, missing or conflicting
-actions, fields an action needs, ``runners``/``scripts`` length, unknown keys, runner packages
-and referenced files. The codes are listed in :doc:`validation`.
-
-**Parameters:**
-
-- ``stream``, ``yaml_type`` -- As in ``validate_yaml``.
-- ``options`` (LintOptions | None) -- ``LintOptions(base_dir=None, check_files=True)``.
-  ``base_dir`` (``pathlib.Path``) is where relative script paths are resolved and defaults to
-  the current directory. ``check_files=False`` turns the missing-file rule off.
-
-**Returns:** a ``ValidationResult``.
-
-**Example:**
+Checks the syntax, the structure and the lint rules, as the command ``validate`` does.
 
 .. code-block:: python
 
    from pathlib import Path
+   from test_pioneer.validation import LintOptions
 
    result = lint_yaml("tests/test.yaml", options=LintOptions(base_dir=Path("project")))
    for problem in result.diagnostics:
        print(f"{problem.line}:{problem.column} {problem.severity.value} {problem.message}")
 
-load_yaml
----------
+``LintOptions`` has ``base_dir``, the directory that paths are relative to, by default the current one, and
+``check_files``; ``False`` does not look whether scripts exist.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 28 72
+
+   * - ``ValidationResult``
+     - Content
+   * - ``ok``
+     - ``True`` when there is no error. Warnings do not count.
+   * - ``diagnostics``
+     - Every ``Diagnostic`` in document order; ``errors`` and ``warnings`` are those of each kind.
+   * - ``source``
+     - The file path, or ``None`` for YAML text.
+   * - ``to_dict()``
+     - The form that ``validate --format json`` prints.
+
+A ``Diagnostic`` has ``severity`` (``Severity.ERROR`` or ``Severity.WARNING``), ``code`` (:doc:`validation`),
+``message``, ``path`` (a tuple such as ``("jobs", "steps", 0, "with")``), ``line`` and ``column``, which start at 1
+or are ``None``, and ``source`` (``"yaml"``, ``"schema"`` or ``"lint"``).
+
+A file that cannot be read and a mistake in the YAML are diagnostics too; they raise nothing.
+
+validate_yaml
+^^^^^^^^^^^^^
 
 .. code-block:: python
 
-   from test_pioneer import load_yaml
+   validate_yaml(stream, yaml_type="File") -> ValidationResult
 
-   document = load_yaml(stream, yaml_type="File")
+Checks the syntax and the structure only, without the lint rules.
 
-Parse a workflow without executing it and keep the position of every key and value.
+load_yaml
+^^^^^^^^^
 
-**Returns:** a ``YamlDocument`` with these attributes:
+.. code-block:: python
 
-- ``data`` -- the parsed YAML, or ``None`` when it could not be parsed.
-- ``parsed`` (bool) -- ``False`` when the text could not be read or parsed.
-- ``diagnostics`` -- syntax problems and duplicate keys.
-- ``positions.locate(path, on_key=False)`` -- the ``(line, column)`` of a YAML path, or of its
-  nearest parent when the path does not exist.
-- ``source`` (str | None) -- the file path, or ``None`` for a YAML string.
+   load_yaml(stream, yaml_type="File") -> YamlDocument
+
+Reads a workflow and keeps the position of every key and value.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 38 62
+
+   * - ``YamlDocument``
+     - Content
+   * - ``data``
+     - The parsed YAML, or ``None``.
+   * - ``parsed``
+     - ``False`` when the text could not be read or parsed.
+   * - ``diagnostics``
+     - Mistakes in the syntax and repeated keys.
+   * - ``positions.locate(path, on_key=False)``
+     - The ``(line, column)`` of a path, or of its nearest parent when it does not exist.
+   * - ``source``
+     - The file path, or ``None`` for YAML text.
 
 get_yaml_schema
----------------
+^^^^^^^^^^^^^^^
 
 .. code-block:: python
 
-   from test_pioneer import get_yaml_schema
+   get_yaml_schema() -> dict
 
-   schema = get_yaml_schema()
-
-Return the workflow JSON Schema (draft 2020-12) as a new ``dict``. Its ``version`` field is the
-schema version. The same schema is published as ``schema/testpioneer.schema.json``.
-
-Command Line Interface
-----------------------
-
-.. code-block:: bash
-
-   python -m test_pioneer -e <yaml_file>
-   python -m test_pioneer run <yaml_file>
-   python -m test_pioneer validate <yaml_file>...
-   python -m test_pioneer schema
-
-**Arguments:**
-
-- ``-e``, ``--execute_yaml`` -- Path to the YAML file to execute. The exit status is 0 unless an
-  exception is raised, whatever the steps did.
-
-**Commands:**
-
-- ``run [--run_id ID] [--artifacts_path DIR] [--keep_artifacts {on_failure,always,never}]
-  [--report_path DIR] [--report_formats FORMATS] [--tags TAGS] [--skip_tags TAGS] file`` -- Execute a workflow, print a summary
-  line and the report files, and exit with status 0 when the run passed and 1 when it did not.
-  ``FORMATS`` is a comma-separated list out of ``json``, ``html``, ``junit`` and ``markdown``, or ``none``.
-  ``TAGS`` is a comma-separated list of step tags (:doc:`step-types`).
-  See :doc:`artifacts` and :doc:`reports`.
-- ``validate [--format {text,json}] [--strict] [--base_dir DIR] [--no_file_check] files...`` --
-  Check workflow files without executing them. Exits with status 1 when a file has an error.
-  ``-`` in place of a file reads the workflow from standard input. See :doc:`validation`.
-- ``schema`` -- Print the workflow JSON Schema.
+Returns the JSON Schema of the workflow file (:ref:`json-schema`) as a new ``dict``. Its ``version`` is the
+version of the schema.

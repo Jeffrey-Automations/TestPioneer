@@ -69,7 +69,7 @@ class TestReportFiles:
         assert result.reports == [str(Path("report") / "testpioneer-report.json"),
                                   str(Path("report") / "testpioneer-report.html")]
         assert _report() == result.to_dict()
-        assert f"Run <b>{result.run_id}</b>" in Path("report/testpioneer-report.html").read_text(encoding="utf-8")
+        assert f"<dd>{result.run_id}</dd>" in Path("report/testpioneer-report.html").read_text(encoding="utf-8")
 
     def test_the_workflow_chooses_formats_and_location(self):
         result = execute_yaml("report_path: out/reports\nreport_formats: [junit]\n" + PASSING, "String")
@@ -209,6 +209,7 @@ def fake_runner(tmp_path_factory, monkeypatch):
     package.mkdir()
     (package / "__init__.py").write_text("", encoding="utf-8")
     (package / "__main__.py").write_text(FAKE_RUNNER, encoding="utf-8")
+    monkeypatch.syspath_prepend(package.parent)
     monkeypatch.setenv("PYTHONPATH", str(package.parent))
     monkeypatch.setattr(registry, "RUNNERS", {
         **registry.RUNNERS,

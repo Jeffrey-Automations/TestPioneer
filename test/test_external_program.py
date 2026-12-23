@@ -1,9 +1,9 @@
 """Tests for test_pioneer.executor.program.external_program"""
-from unittest.mock import patch, MagicMock
+from unittest.mock import MagicMock, patch
 
 import pytest
 
-from test_pioneer.executor.program.external_program import open_program, close_program
+from test_pioneer.executor.program.external_program import close_program, open_program
 from test_pioneer.process.process_manager import process_manager_instance
 
 

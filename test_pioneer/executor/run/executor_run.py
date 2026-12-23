@@ -1,5 +1,6 @@
 import json
 import os
+from collections.abc import Mapping
 from pathlib import Path
 
 from test_pioneer.artifacts.session import in_process_runner
@@ -9,7 +10,7 @@ from test_pioneer.logging.loggin_instance import step_log_check, test_pioneer_lo
 from test_pioneer.variables.expansion import step_environment
 
 
-def run(step: dict, enable_logging: bool = False) -> bool:
+def run(step: Mapping[str, object], enable_logging: bool = False) -> bool:
     """
     Run a JSON-based task file using a selected runner.
     使用指定的 runner 執行 JSON 格式的任務檔案。
@@ -29,10 +30,9 @@ def run(step: dict, enable_logging: bool = False) -> bool:
 
     # Select runner with validation
     # 選擇 runner 並檢查是否有效
-    check_with_data = select_with_runner(step, enable_logging=enable_logging, mode="run")
-    if not check_with_data[0]:
+    selected, execute_with = select_with_runner(step, enable_logging=enable_logging, mode="run")
+    if not selected or execute_with is None:
         return False
-    execute_with = check_with_data[1]
 
     # Get file path
     # 取得檔案路徑
@@ -66,7 +66,7 @@ def run(step: dict, enable_logging: bool = False) -> bool:
     # 載入 JSON 內容
     try:
         file_content = json.loads(abs_file_path.read_text(encoding="utf-8"))
-    except Exception as error:
+    except (OSError, ValueError) as error:
         step_log_check(
             enable_logging=enable_logging,
             logger=test_pioneer_logger,

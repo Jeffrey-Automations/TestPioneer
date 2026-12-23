@@ -1,6 +1,6 @@
 """Tests for test_pioneer.process modules"""
 import subprocess  # nosec B404  # only its constants are used
-from unittest.mock import patch, MagicMock
+from unittest.mock import MagicMock, patch
 
 import psutil
 import pytest

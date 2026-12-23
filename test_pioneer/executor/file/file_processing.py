@@ -1,7 +1,21 @@
-from test_pioneer.logging.loggin_instance import test_pioneer_logger, step_log_check
+from collections.abc import Mapping
+
+from test_pioneer.logging.loggin_instance import step_log_check, test_pioneer_logger
+from test_pioneer.utils.package.check import is_installed, not_installed
+
+_PACKAGE = "automation_file"
 
 
-def download_single_file(step: dict, enable_logging: bool = False) -> bool:
+def _package_is_missing(action: str, enable_logging: bool) -> bool:
+    """Log and return True when the package behind the file steps is not installed."""
+    if is_installed(_PACKAGE):
+        return False
+    step_log_check(enable_logging=enable_logging, logger=test_pioneer_logger, level="error",
+                   message=not_installed(action, _PACKAGE))
+    return True
+
+
+def download_single_file(step: Mapping[str, object], enable_logging: bool = False) -> bool:
     """
     Download a single file using automation_file.download_file
     使用 automation_file.download_file 下載單一檔案
@@ -15,6 +29,8 @@ def download_single_file(step: dict, enable_logging: bool = False) -> bool:
         bool: True if success, False otherwise.
               成功回傳 True，失敗回傳 False
     """
+    if _package_is_missing("download_file", enable_logging):
+        return False
     file_url = step.get("download_file")
     file_path = step.get("file_path")
 
@@ -57,7 +73,7 @@ def download_single_file(step: dict, enable_logging: bool = False) -> bool:
     return True
 
 
-def unzip_zipfile(step: dict, enable_logging: bool = False) -> bool:
+def unzip_zipfile(step: Mapping[str, object], enable_logging: bool = False) -> bool:
     """
     Unzip a zip file using automation_file.unzip_all
     使用 automation_file.unzip_all 解壓縮 zip 檔案
@@ -71,6 +87,8 @@ def unzip_zipfile(step: dict, enable_logging: bool = False) -> bool:
         bool: True if success, False otherwise.
               成功回傳 True，失敗回傳 False
     """
+    if _package_is_missing("unzip_zipfile", enable_logging):
+        return False
     zip_file_path = step.get("zip_file_path")
     password = step.get("password")
     extract_path = step.get("extract_path")

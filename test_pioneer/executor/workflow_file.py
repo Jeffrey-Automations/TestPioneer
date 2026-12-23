@@ -1,4 +1,6 @@
-"""Read a workflow and decide which steps it has: included files are spliced in, tags select steps.
+"""Read a workflow and decide which steps it has.
+
+Included files are spliced in, tags select steps, and a ``matrix`` makes several steps of one.
 
 All of this happens before a variable is looked up and before anything runs, so a step that is
 left out needs neither its variables nor its secrets.
@@ -11,6 +13,7 @@ from pathlib import Path
 
 import yaml
 
+from test_pioneer.executor.matrix import expand_matrix
 from test_pioneer.schema.spec import COMMON_FIELDS, INCLUDE
 from test_pioneer.utils.exception.exceptions import WrongInputException, YamlException
 from test_pioneer.variables.expansion import EnvLayers, env_layers
@@ -133,7 +136,7 @@ def _select(steps: Sequence[object], tags: Sequence[str], skip_tags: Sequence[st
 
 def plan_workflow(stream: str, yaml_type: str = "File", tags: Sequence[str] = (),
                   skip_tags: Sequence[str] = ()) -> WorkflowPlan:
-    """Read a workflow, splice in the files it includes and leave out steps by their tags.
+    """Read a workflow, splice in the files it includes, leave out steps by their tags, spell out each matrix.
 
     Raises ``YamlException`` for a file that cannot be included and for a tag that no step has. A
     workflow without a list of steps is returned as it is, for the executor to refuse.
@@ -144,4 +147,4 @@ def plan_workflow(stream: str, yaml_type: str = "File", tags: Sequence[str] = ()
         return WorkflowPlan(data)
     included = _Includes(Path(stream).resolve() if yaml_type == "File" else None).splice(steps)
     selected, left_out = _select(included, tags, skip_tags)
-    return WorkflowPlan({**data, "jobs": {**jobs, "steps": selected}}, left_out)
+    return WorkflowPlan({**data, "jobs": {**jobs, "steps": expand_matrix(selected)}}, left_out)

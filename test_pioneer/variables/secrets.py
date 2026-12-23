@@ -101,6 +101,12 @@ def masked(secrets: Iterable[str]) -> Iterator[None]:
         _ACTIVE.reset(token)
 
 
+def add_secret(secret: str) -> None:
+    """Hide a value that became known only now, for the rest of the ``masked`` block in progress."""
+    outer = _ACTIVE.get()
+    _ACTIVE.set(SecretMask({secret} | (outer.secrets if outer is not None else frozenset())))
+
+
 def _optional(text: str | None) -> str | None:
     return None if text is None else mask(text)
 

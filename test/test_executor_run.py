@@ -1,6 +1,6 @@
 """Tests for test_pioneer.executor.run.executor_run and executor_run_folder"""
 import json
-from unittest.mock import patch, MagicMock
+from unittest.mock import MagicMock, patch
 
 from test_pioneer.executor.run.executor_run import run
 from test_pioneer.executor.run.executor_run_folder import run_folder

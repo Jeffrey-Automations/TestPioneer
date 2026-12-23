@@ -1,39 +1,8 @@
-Run IDs and Artifacts
-=====================
+Runs and Artifacts
+==================
 
-Every execution of a workflow is a **run** with its own ID. While a run is in progress TestPioneer
-collects, per runner execution, what that runner printed, how it ended and whatever files it
-wrote into the directory it was given. When the run ends, the artifacts of what failed are kept.
-
-Run ID
-------
-
-A run ID looks like ``20261008T031542Z-9f2c1a7b``: the UTC start time and a random suffix. It
-names the run's artifact directory, appears in its log and manifest, and is handed to every
-runner. You can choose it yourself:
-
-.. code-block:: bash
-
-   python -m test_pioneer run tests/test.yaml --run_id nightly-42
-
-.. code-block:: python
-
-   from test_pioneer import RunOptions, execute_yaml
-
-   result = execute_yaml("tests/test.yaml", options=RunOptions(run_id="nightly-42"))
-
-A run ID is 1 to 64 letters, digits, ``.``, ``_`` or ``-``. It starts with a letter or digit and
-does not end with ``.``.
-
-The run directory is claimed atomically before recording or executing workflow steps. If
-``<artifacts_path>/<run-id>/`` already exists (including a file or a link at that path), the run
-raises ``YamlException`` without changing earlier artifacts or reports. Choose a new ID when
-keeping previous evidence. Of two simultaneous claims of the same ID, only one can succeed.
-Cleanup checks that the directory is still the one claimed by this execution; an unclaimed,
-replaced or already-released directory cannot be removed by that store.
-
-Artifact Directory
-------------------
+Every execution of a workflow is a **run** with an ID. TestPioneer collects what each runner printed, how
+it ended and which files it wrote. When the run ends, that is kept for what did not pass.
 
 .. code-block:: text
 
@@ -41,128 +10,78 @@ Artifact Directory
      <run-id>/
        runners/
          api-runner/
-           01-run_api_test/          one directory per runner execution
+           01-api_test/              one directory per runner execution
              stdout.log
              stderr.log
-             collected/              files the step declared with artifacts:
+             collected/              files the step named under artifacts
              ...                     files the runner wrote itself
          web-runner/
-           02-parallel_tests-1/      entry 1 of a parallel_run step
+           02-parallel_tests-1/      script 1 of a parallel_run step
        testpioneer/
-         execution.log               what TestPioneer logged for this run
-         manifest.json               the run result (see below)
+         execution.log               what TestPioneer did
+         manifest.json               the result of the run
 
-The directory of a runner execution is named after its position in the run and its step.
-Characters that are not safe in a path are replaced, so a step name can never point outside the
-run directory.
+A directory is named after the position of the execution in the run and its step. Characters that are not
+safe in a path are replaced, so a step name can never point outside the run.
 
 What Is Kept
 ------------
 
-``keep_artifacts`` decides what is left when the run ends:
-
 .. list-table::
    :header-rows: 1
-   :widths: 20 80
+   :widths: 22 78
 
-   * - Value
+   * - ``keep_artifacts``
      - Result
    * - ``on_failure``
-     - Default. A run that passed leaves nothing behind. A run that did not pass keeps
-       ``testpioneer/`` and the directory of every runner execution that did not pass.
+     - The default. A run that passed leaves nothing behind. One that did not pass, or has a flaky step,
+       keeps ``testpioneer/`` and the directory of every runner execution that did not pass.
    * - ``always``
-     - Every run keeps everything, including the runners that passed.
+     - Every run keeps everything.
    * - ``never``
      - Nothing is kept, even when the run fails.
 
-Set it, and the location, in the workflow:
+Set it, and the location, in the workflow or for one run:
 
 .. code-block:: yaml
 
-   artifacts_path: "build/artifacts"     # default: artifacts
-   keep_artifacts: always                # default: on_failure
-   jobs:
-     steps:
-       - name: run_api_test
-         run: tests/api_test.json
-         with: api-runner
-
-or for one run, which takes precedence over the workflow:
+   artifacts_path: build/artifacts
+   keep_artifacts: always
 
 .. code-block:: bash
 
    python -m test_pioneer run tests/test.yaml --artifacts_path build/artifacts --keep_artifacts always
 
-.. code-block:: python
+A problem with the artifacts never changes the outcome of the run; it is added to ``warnings`` in the
+result.
 
-   execute_yaml("tests/test.yaml", options=RunOptions(artifacts_path="build/artifacts", keep_artifacts="always"))
+Run ID
+------
 
-A problem with the artifacts never changes the outcome of the run. If the directory cannot be
-created or a file cannot be listed, the run goes on and the problem is added to ``warnings`` in
-the result.
+An ID such as ``20261008T031542Z-9f2c1a7b`` is the start time in UTC and a random suffix. You can choose
+one instead, of 1 to 64 letters, digits, ``.``, ``_`` or ``-``, that starts with a letter or digit and does
+not end with ``.``:
 
-Runner Contract
----------------
+.. code-block:: bash
 
-Each runner execution receives two environment variables:
+   python -m test_pioneer run tests/test.yaml --run_id nightly-42
 
-.. list-table::
-   :header-rows: 1
-   :widths: 35 65
+The directory ``<artifacts_path>/<run-id>/`` is claimed before the first step. If it exists already, the
+run stops there and changes nothing, and of two runs that start with the same ID at the same time only one
+gets it. A run removes only the directory it has claimed itself.
 
-   * - Variable
-     - Value
-   * - ``TEST_PIONEER_RUN_ID``
-     - The ID of the run.
-   * - ``TEST_PIONEER_ARTIFACT_DIR``
-     - Absolute path of the directory this execution may write into. It exists before the runner
-       starts.
+.. _run-result:
 
-A runner writes its reports, screenshots, videos and traces there. It must not rely on its
-working directory, which stays the one TestPioneer was started in.
+The Result
+----------
 
-A step can also name the files its runner writes, with ``artifacts:``; they are copied into
-``collected/`` when the runner ends. See :doc:`reports`.
-
-Native Support
-^^^^^^^^^^^^^^
-
-A runner supports the contract natively when it does two things.
-
-1. With ``TEST_PIONEER_ARTIFACT_DIR`` set, a report it is asked to write under a relative name
-   is written below that directory, and missing folders below it are created. An absolute name
-   is used as it is, and without the variable nothing changes.
-2. ``python -m <package> --execute_file <script>`` exits with a non-zero status when an action
-   of the script failed or a failure was recorded, and with 0 otherwise.
-
-A non-zero exit status makes the execution ``failed``, the report is read from the artifact
-directory, and an ``artifacts:`` pattern left in the workflow is not reported as unmatched when
-the runner wrote the files itself.
-
-The five runner packages do both from these versions on, which are the lowest ones TestPioneer
-installs: ``je_web_runner`` 0.0.94, ``je_api_testka`` 0.0.148, ``je_load_density`` 0.0.79,
-``automation_file`` 0.0.54 and ``je_auto_control`` 0.0.229. FileAutomation writes no report, so
-only the exit status applies to it.
-
-A runner that does not read the variables yet is still covered:
-
-- **Sub-processes** (``parallel_run``): standard output and standard error go to ``stdout.log``
-  and ``stderr.log`` in the artifact directory and are still shown on the console. The exit code
-  and the start and end times are recorded.
-- **In-process calls** (``run``, ``run_folder``): what the runner prints is copied to the same two
-  files, the variables are set for the length of the call, and the timing and any exception are
-  recorded. With ``isolated: true`` or a time limit these steps start a sub-process too.
-
-Results
--------
-
-``execute_yaml`` returns the result of the run, and ``testpioneer/manifest.json`` holds the same
+``execute_yaml`` returns the result of the run, and ``manifest.json`` and the JSON report hold the same
 data:
 
 .. code-block:: json
 
    {
-     "format_version": "1.0",
+     "format_version": "1.1",
      "run_id": "20261008T031542Z-9f2c1a7b",
      "status": "failed",
      "started_at": "2026-10-08T03:15:42.105Z",
@@ -180,7 +99,9 @@ data:
          "started_at": "2026-10-08T03:15:42.110Z",
          "finished_at": "2026-10-08T03:15:49.870Z",
          "duration_ms": 7760,
-         "message": "Runner api-runner (tests/api.json) failed: exit code 1"
+         "message": "Runner api-runner (tests/api.json) failed: exit code 1",
+         "attempts": 1,
+         "flaky": false
        }
      ],
      "runners": [
@@ -196,6 +117,7 @@ data:
          "message": "exit code 1",
          "artifact_dir": "runners/api-runner/02-parallel_tests-2",
          "report": null,
+         "retried": false,
          "artifacts": [
            {"path": "runners/api-runner/02-parallel_tests-2/stderr.log", "kind": "log", "size": 412}
          ]
@@ -204,13 +126,11 @@ data:
      "warnings": []
    }
 
-``summary`` counts the runner executions. Paths inside ``runners`` are relative to
-``artifact_dir``. ``exit_code`` is ``null`` for an in-process call. ``kind`` is ``log``,
-``report``, ``screenshot``, ``video``, ``trace`` or ``other``, chosen by file extension.
-
-The result also holds the tests each runner recorded in its own report (``cases``), the raw
-report they came from (``report``) and the consolidated report files (``reports``); these are
-described in :doc:`reports`.
+- ``summary`` counts runner executions. The recorded tests, ``cases``, and ``reports`` are described in
+  :doc:`reports`.
+- Paths inside ``runners`` are relative to ``artifact_dir``. ``kind`` is ``log``, ``report``,
+  ``screenshot``, ``video``, ``trace`` or ``other``, by file extension.
+- ``exit_code`` is ``null`` for a runner that was called inside the TestPioneer process.
 
 .. list-table::
    :header-rows: 1
@@ -221,47 +141,46 @@ described in :doc:`reports`.
    * - ``passed``
      - Finished without a problem.
    * - ``failed``
-     - Ran to the end and reported a failure: a runner process exited with a non-zero code, the
-       runner's own report holds a failed test, or a step returned a failure.
+     - Ran to the end and reported a failure: an action or a recorded test failed, a process exited with a
+       non-zero status, or a step did not do its work.
    * - ``error``
-     - Could not be completed: a script or runner that does not exist, a process that could not
-       be started, an exception.
+     - Could not be completed: a script or runner that does not exist, a process that could not be started,
+       a time limit, an exception.
    * - ``cancelled``
      - Did not run because an earlier step stopped the run, or was interrupted.
 
-A step takes the worst status of itself and its runner executions, and the run the worst status
-of its steps: ``error`` over ``failed`` over ``cancelled`` over ``passed``.
+A step takes the worst status of itself and its runner executions, and the run the worst status of its
+steps: ``error`` over ``failed`` over ``cancelled`` over ``passed``.
 
-Exit Status
------------
+.. _runner-contract:
 
-.. code-block:: bash
+What a Runner Is Given
+----------------------
 
-   python -m test_pioneer run tests/test.yaml
+Each runner execution receives two environment variables:
 
-``run`` exits with status 0 when the run passed and 1 when it did not, so a CI job fails with
-the tests. It prints one line, for example::
+.. list-table::
+   :header-rows: 1
+   :widths: 35 65
 
-   Run 20261008T031542Z-9f2c1a7b failed: 2 runner execution(s) (1 passed, 1 failed); artifacts: artifacts/20261008T031542Z-9f2c1a7b
+   * - Variable
+     - Value
+   * - ``TEST_PIONEER_RUN_ID``
+     - The ID of the run.
+   * - ``TEST_PIONEER_ARTIFACT_DIR``
+     - Absolute path of the directory this execution may write into. It exists before the runner starts.
 
-.. note::
+Its working directory stays the one TestPioneer was started in. A runner supports this natively when it
+does two things:
 
-   A runner started as a sub-process exits with a non-zero status when an action of its script
-   fails, so ``parallel_run`` notices it without a report. A ``run`` or ``run_folder`` step calls
-   the runner inside the TestPioneer process, where there is no exit status: there a failed action
-   is found in the runner's own report, so have the script write one (:doc:`reports`), or run the
-   step as a sub-process with ``isolated: true`` (:doc:`step-types`).
+1. With ``TEST_PIONEER_ARTIFACT_DIR`` set, it writes a report with a relative name below that directory and
+   creates missing folders there. An absolute name is used as it is.
+2. ``python -m <package> --execute_file <script>`` exits with a non-zero status when an action of the script
+   failed or a failure was recorded, and with 0 otherwise.
 
-Compatibility
--------------
+The five runner packages do both from the lowest versions that TestPioneer installs: ``je_web_runner``
+0.0.94, ``je_api_testka`` 0.0.148, ``je_load_density`` 0.0.79, ``automation_file`` 0.0.54 and
+``je_auto_control`` 0.0.229. FileAutomation writes no report, so only the exit status applies to it.
 
-- ``python -m test_pioneer -e`` executes the workflow as before and still exits with status 0
-  whatever the steps did. Use ``run`` when the exit status should follow the result.
-- A failed ``parallel_run`` runner does not stop the steps after it, as before. It now makes the
-  step and the run ``failed``.
-- ``execute_yaml`` used to return ``None`` and now returns the result. It raises the same
-  exceptions as before.
-- New files appear under ``artifacts_path``, by default only for a run that did not pass
-  (``keep_artifacts: never`` turns them off), and under ``report_path`` (:doc:`reports`).
-- A step handler that is called directly, outside ``execute_yaml``, records nothing and starts
-  its processes exactly as before.
+For any runner, native or not, TestPioneer records the output, the exit status and the times, and collects
+the files that the step names under ``artifacts`` (:ref:`collecting-files`).

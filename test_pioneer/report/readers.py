@@ -80,11 +80,14 @@ class RecordPairReader:
     """Reader of the ``*_success.json`` / ``*_failure.json`` pair that the je runners write.
 
     ``name_fields`` are the record fields that, joined, name a test; ``message_fields`` are tried
-    in order for the reason of a failure.
+    in order for the reason of a failure. Those of ``method_fields`` hold an HTTP method, which is
+    written in upper case: the API runner records the one it sent (``GET``) for a test that passed
+    and the one in the script (``get``) for a test that failed, and both are the same test.
     """
 
     name_fields: tuple[str, ...]
     message_fields: tuple[str, ...] = ("error", "exception")
+    method_fields: tuple[str, ...] = ()
 
     def read(self, directory: Path) -> ParsedReport | None:
         """Read every report pair below ``directory``; failures come first."""
@@ -100,7 +103,8 @@ class RecordPairReader:
         return ParsedReport(cases, source, [_fingerprint(record) for _key, record, _status in records])
 
     def _case(self, key: str, record: dict[str, object], status: Status) -> CaseResult:
-        parts = [str(record[field]) for field in self.name_fields if record.get(field) not in _EMPTY]
+        parts = [str(record[field]).upper() if field in self.method_fields else str(record[field])
+                 for field in self.name_fields if record.get(field) not in _EMPTY]
         name = _shorten(" ".join(parts) or key, _MAX_NAME)
         if status is Status.PASSED:
             return CaseResult(name, status)
@@ -110,7 +114,8 @@ class RecordPairReader:
 
 
 # The field names of each runner's records.
-API_REPORT = RecordPairReader(("request_method", "http_method", "request_url", "test_url"))
+API_REPORT = RecordPairReader(("request_method", "http_method", "request_url", "test_url"),
+                              method_fields=("request_method", "http_method"))
 LOAD_REPORT = RecordPairReader(("Method", "name"))
 # Web and GUI records also carry the action's parameters, which may hold typed secrets: left out.
 ACTION_REPORT = RecordPairReader(("function_name",))

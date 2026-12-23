@@ -99,7 +99,7 @@ class ExecuteProcess:
 
         try:
             # 建立子程序
-            self.process = subprocess.Popen(
+            self.process = subprocess.Popen(  # nosec B603  # the program a workflow names, no shell
                 args=args,
                 stdout=self._target(self.redirect_stdout),
                 stderr=self._target(self.redirect_stderr),

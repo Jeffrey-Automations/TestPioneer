@@ -15,7 +15,7 @@ _MAX_TEXT = 300
 _SPECIAL = re.compile(r"([\\`*_{}\[\]|~#])")
 
 
-def _text(value: object) -> str:
+def plain_text(value: object) -> str:
     """Return a value on one line, shortened, with nothing left that Markdown or HTML would read."""
     text = " ".join(str(value).split())
     if len(text) > _MAX_TEXT:
@@ -28,7 +28,7 @@ def _seconds(milliseconds: int) -> str:
 
 
 def _row(*cells: object) -> str:
-    return "| " + " | ".join(_text(cell) for cell in cells) + " |"
+    return "| " + " | ".join(plain_text(cell) for cell in cells) + " |"
 
 
 def _table(*names: str) -> list[str]:
@@ -55,20 +55,22 @@ def render_markdown(result: RunResult) -> str:
     """Return the Markdown summary of a run."""
     lines = [
         f"## TestPioneer: {result.status.value}", "",
-        f"Run {_text(result.run_id)} of {_text(result.workflow or 'inline YAML')}, {_seconds(result.duration_ms)}: "
-        f"{_counts(result.summary(), 'runner execution(s)')}, {_counts(result.case_summary(), 'recorded test(s)')}.", "",
+        f"Run {plain_text(result.run_id)} of {plain_text(result.workflow or 'inline YAML')}, "
+        f"{_seconds(result.duration_ms)}: "
+        f"{_counts(result.summary(), 'runner execution(s)')}, {_counts(result.case_summary(), 'recorded test(s)')}.",
+        "",
     ]
     if result.message:
-        lines += [f"**{_text(result.message)}**", ""]
+        lines += [f"**{plain_text(result.message)}**", ""]
     lines += _table("Step", "Action", "Status", "Duration", "Message")
-    lines += [_row(step.name, step.action, step.status.value, _seconds(step.duration_ms), step.message or "")
-              for step in result.steps]
-    failures = [row for runner in result.runners for row in _failures(runner)]
+    lines += [_row(step.name, step.action, f"{step.status.value} (flaky)" if step.flaky else step.status.value,
+                   _seconds(step.duration_ms), step.message or "") for step in result.steps]
+    failures = [row for runner in result.final_runners() for row in _failures(runner)]
     if failures:
         lines += ["", "### Not passed", "", *_table("Runner", "Script", "Test", "Status", "Message"),
                   *failures[:_MAX_FAILURES]]
         if len(failures) > _MAX_FAILURES:
             lines += ["", f"{len(failures) - _MAX_FAILURES} more are in the HTML report."]
     if result.warnings:
-        lines += ["", "### Warnings", "", *(f"- {_text(warning)}" for warning in result.warnings)]
+        lines += ["", "### Warnings", "", *(f"- {plain_text(warning)}" for warning in result.warnings)]
     return "\n".join(lines) + "\n"

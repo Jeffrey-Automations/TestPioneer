@@ -17,11 +17,9 @@ pioneer_log: "test_pioneer.log"
 jobs:
   steps:
     # Run one JSON action file with one runner. This one creates {parent}/output/hello.txt.
-    # As a sub-process (isolated), a failed action fails the step although this runner writes no report.
     - name: sample_files
       run: {parent}/{script}
       with: file-runner
-      isolated: true
 
     # Pause for a number of seconds.
     - name: short_pause

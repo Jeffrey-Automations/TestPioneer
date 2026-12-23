@@ -1,10 +1,11 @@
 import time
+from collections.abc import Mapping
 
 from test_pioneer.artifacts.session import step_deadline
 from test_pioneer.logging.loggin_instance import step_log_check, test_pioneer_logger
 
 
-def blocked_wait(step: dict, enable_logging: bool = False) -> bool:
+def blocked_wait(step: Mapping[str, object], enable_logging: bool = False) -> bool:
     """
     Block execution for a given number of seconds.
     根據 step 中的 'wait' 參數阻塞執行指定秒數。
