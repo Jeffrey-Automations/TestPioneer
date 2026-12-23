@@ -4,9 +4,6 @@
 bandit
 mypy
 ruff
-# Builds docs/ with every warning as an error.
-sphinx
-sphinx-rtd-theme
 # What mypy needs to know about the two packages the engine uses.
 types-psutil
 types-PyYAML

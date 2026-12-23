@@ -1,0 +1,6 @@
+# Reads docs/ in the `docs` job of ci.yml. The theme is not needed for that, and it would keep docutils at a
+# version with known vulnerabilities. Python 3.13: Sphinx for older versions does so too. Regenerate docs.txt with
+# uv pip compile .github/requirements/docs.in --universal --python-version 3.13 --generate-hashes --only-binary :all: --exclude-newer 2026-12-16 -o .github/requirements/docs.txt
+# --exclude-newer keeps the 7-day wait Dependabot applies: move the date when regenerating.
+docutils>=0.23.1
+sphinx>=9.2
