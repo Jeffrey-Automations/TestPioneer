@@ -182,8 +182,9 @@ runs_isolated: `isolated`, or step_deadline(step) = the earlier of the step's ti
 **Any other `run` step (in-process)**
 
 ```
-select_with_runner → _build_runner_dict (sets LOCUST_SKIP_MONKEY_PATCH=1, then imports
-  je_web_runner / je_api_testka / je_load_density execute_action, + je_auto_control if installed)
+select_with_runner → _load_runner (sets LOCUST_SKIP_MONKEY_PATCH=1, then imports the package of
+  this one runner and takes execute_action, or execute_files for run_folder; a package that is
+  not installed fails the step)
   → JSON file resolved against cwd → json.loads
   → in_process_runner: TEST_PIONEER_RUN_ID / TEST_PIONEER_ARTIFACT_DIR set for the call,
     sys.stdout / sys.stderr copied to stdout.log / stderr.log → runner(file_content)
@@ -227,7 +228,7 @@ the step and the run `failed`.
      schema's runner enum and the linter read it. Pass `optional=True` when the package comes
      from an extra, and `report=` with the reader of its report format. A runner with another
      command line implements `RunnerAdapter` itself.
-  2. Import it lazily in `_build_runner_dict` (`executor/run/utils.py`).
+  2. Nothing to import: `_load_runner` (`executor/run/utils.py`) takes the package from the table.
   3. Declare the dependency in `pyproject.toml` and `dev.toml` (in `dependencies`, or in an extra
      like `gui`).
   4. Bump `SCHEMA_VERSION` and regenerate the published schema, as for a step type.
