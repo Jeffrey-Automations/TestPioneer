@@ -46,6 +46,11 @@ def _seconds(description: str) -> JsonSchema:
     return {"type": "integer", "minimum": 1, "description": description}
 
 
+def _variables(description: str) -> JsonSchema:
+    """Schema of an ``env`` mapping; the lint rules check its names and values."""
+    return {"type": "object", "description": description}
+
+
 def _flag(description: str) -> JsonSchema:
     return {"type": "boolean", "description": description}
 
@@ -73,6 +78,8 @@ TOP_LEVEL_FIELDS: Mapping[str, Mapping[str, object]] = MappingProxyType({
     },
     "timeout": _seconds("Seconds the whole workflow may take. What is running then is stopped and the steps "
                         "after it do not run, except those with always_run."),
+    "env": _variables("Environment variables of every runner and program the workflow starts. Also usable in the "
+                      "workflow as ${{ env.NAME }}."),
 })
 
 
@@ -93,7 +100,8 @@ STEP_FIELDS: Mapping[str, Mapping[str, object]] = MappingProxyType({
     "redirect_stdout": _text("File the program's standard output is written to.", allow_empty=True),
     "redirect_stderr": _text("File the program's standard error is written to.", allow_empty=True),
     "zip_file_path": _text("Path of the zip archive to extract."),
-    "password": _text("Password of an encrypted archive.", allow_empty=True),
+    "password": _text("Password of an encrypted archive. Use ${{ secrets.NAME }}, not the password itself.",
+                      allow_empty=True),
     "extract_path": _text("Directory to extract into. Defaults to the working directory.", allow_empty=True),
     "artifacts": artifact_patterns(
         "Files or folders the runner writes, relative to the working directory. They are copied "
@@ -101,6 +109,7 @@ STEP_FIELDS: Mapping[str, Mapping[str, object]] = MappingProxyType({
     "timeout": _seconds("Seconds the step may take. A runner that is still running then is stopped."),
     "isolated": _flag("Run the runner as a sub-process, so that its exit status counts. "
                       "A step with a timeout always does."),
+    "env": _variables("Environment variables of what this step starts, in addition to the workflow's env."),
 })
 
 # Keys every step reads, whatever its action.
@@ -112,21 +121,21 @@ COMMON_FIELDS: Mapping[str, Mapping[str, object]] = MappingProxyType({
 # In dispatch order: when a step holds several action keys, the executor runs the first one.
 ACTIONS: tuple[ActionSpec, ...] = (
     ActionSpec("run", _text("JSON action file to run, relative to the working directory."),
-               required=("with",), optional=("artifacts", "timeout", "isolated")),
+               required=("with",), optional=("artifacts", "timeout", "isolated", "env")),
     ActionSpec("run_folder", _text("Folder whose *.json files are all run, in name order."),
-               required=("with",), optional=("artifacts", "timeout", "isolated")),
+               required=("with",), optional=("artifacts", "timeout", "isolated", "env")),
     ActionSpec("open_url", _text("URL to open in the default browser."),
                optional=("url_open_method",)),
     ActionSpec("download_file", _text("URL of the file to download."), required=("file_path",)),
     ActionSpec("wait_for", {"$ref": "#/$defs/wait_for"}, optional=("timeout",)),
     ActionSpec("wait", {"type": "integer", "minimum": 0, "description": "Seconds to wait."}),
     ActionSpec("open_program", _text("Program or command line to start. Close it by step name."),
-               optional=("redirect_stdout", "redirect_stderr")),
+               optional=("redirect_stdout", "redirect_stderr", "env")),
     ActionSpec("close_program", _text("Name of the open_program step whose program is closed.")),
     ActionSpec("unzip_zipfile",
                {"description": "Marks an unzip step. The archive is named by zip_file_path."},
                required=("zip_file_path",), optional=("password", "extract_path")),
-    ActionSpec("parallel_run", {"$ref": "#/$defs/parallel_run"}, optional=("timeout",)),
+    ActionSpec("parallel_run", {"$ref": "#/$defs/parallel_run"}, optional=("timeout", "env")),
 )
 
 ACTION_KEYS: tuple[str, ...] = tuple(action.key for action in ACTIONS)

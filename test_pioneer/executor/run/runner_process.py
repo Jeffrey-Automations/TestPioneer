@@ -33,13 +33,15 @@ _POLL_SECONDS = 0.1
 class RunnerRequest:
     """A runner and its script, its position in a step that has several, and its artifacts.
 
-    ``script`` and ``artifacts`` are kept as the workflow wrote them.
+    ``script`` and ``artifacts`` are kept as the workflow wrote them. ``environment`` holds the
+    variables that the step adds.
     """
 
     runner: str
     script: str
     part: int | None
     artifacts: object = None
+    environment: Mapping[str, str] = field(default_factory=dict)
 
 
 @dataclass(eq=False)
@@ -171,11 +173,11 @@ def start_runner_process(commands: list[str], request: RunnerRequest) -> RunnerP
     """Start the runner of ``request`` with ``commands``. Raises ``OSError`` if it cannot start."""
     session = current_session()
     if session is None:
-        return RunnerProcess(_spawn(commands))
+        return RunnerProcess(_spawn(commands, {**os.environ, **request.environment} if request.environment else None))
     invocation = session.begin(request.runner, request.script, request.part, request.artifacts)
     handles, echoes = _open_logs(invocation.directory)
     try:
-        process = _spawn(commands, {**os.environ, **invocation.environment}, handles)
+        process = _spawn(commands, {**os.environ, **request.environment, **invocation.environment}, handles)
     except OSError as error:
         _close_all(handles, echoes)
         session.end(invocation, Status.ERROR, message=f"could not start: {error}")

@@ -15,6 +15,7 @@ from test_pioneer.logging.loggin_instance import step_log_check, test_pioneer_lo
 from test_pioneer.runner.adapter import ModuleRunner
 from test_pioneer.runner.registry import GUI_RUNNER, OPTIONAL_RUNNERS, RUNNER_PACKAGES, find_runner
 from test_pioneer.utils.package.check import is_installed
+from test_pioneer.variables.expansion import step_environment
 
 
 _BASE_RUNNER_COMMANDS = {
@@ -79,12 +80,13 @@ def _resolve_executor_path(executor_path: object, enable_logging: bool) -> Optio
     return resolved or None
 
 
-def _requests(parallel_run_dict: dict, runner_list: List[str], script_path_list: List[str]) -> List[RunnerRequest]:
+def _requests(step: dict, runner_list: List[str], script_path_list: List[str]) -> List[RunnerRequest]:
     """Pair each runner with its script and with the artifacts declared at the same position."""
-    declared = parallel_run_dict.get("artifacts")
+    declared = step["parallel_run"].get("artifacts")
+    environment = step_environment(step)
     patterns = declared if isinstance(declared, list) else []
     return [
-        RunnerRequest(runner, script, part, patterns[part - 1] if part <= len(patterns) else None)
+        RunnerRequest(runner, script, part, patterns[part - 1] if part <= len(patterns) else None, environment)
         for part, (runner, script) in enumerate(zip(runner_list, script_path_list), start=1)
     ]
 
@@ -171,7 +173,7 @@ def parallel_run(step: dict, enable_logging: bool = False) -> bool:
         return False
 
     children = _start_processes(
-        _requests(step["parallel_run"], runner_list, script_path_list),
+        _requests(step, runner_list, script_path_list),
         runner_command_dict,
         executor_path,
         enable_logging,

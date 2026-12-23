@@ -58,6 +58,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261223-05 | 2026-12-23 | Variables, env and masked secrets | #feature #security #schema | [2026-12](2026-12.md) |
 | U-20261223-04 | 2026-12-23 | Time limits, wait_for and what a failed step does | #feature #steps #schema | [2026-12](2026-12.md) |
 | U-20261223-03 | 2026-12-23 | The runners' native support is released and required | #done #deps #artifacts #docs | [2026-12](2026-12.md) |
 | U-20261223-02 | 2026-12-23 | The starter project runs as it is | #bugfix #docs | [2026-12](2026-12.md) |
@@ -106,7 +107,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | File | Period | Entries |
 |---|---|---:|
-| [2026-12.md](2026-12.md) | 2026-12 | 4 |
+| [2026-12.md](2026-12.md) | 2026-12 | 5 |
 | [2026-11.md](2026-11.md) | 2026-11 | 3 |
 | [2026-10.md](2026-10.md) | 2026-10 | 23 |
 | [2026-09.md](2026-09.md) | 2026-09 | 13 |

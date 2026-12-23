@@ -19,6 +19,7 @@ A YAML-driven automation test framework for CI/CD pipelines, supporting GUI, Web
 - **One report** - The results of every runner are merged into a single JSON and HTML report, with optional JUnit XML
 - **Video recording** - Optional screen recording of a run (`recording_path`, needs the `gui` extra)
 - **Flow control** - Time limits for a step or the whole workflow, waiting until a service is ready, and steps that run even after a failure
+- **Variables and secrets** - Values from environment variables, with secrets masked in logs, reports and artifacts
 - **Process management** - Launch/terminate external programs with stdout/stderr redirection
 - **Cross-platform** - Windows, macOS, and Linux (Python 3.11+)
 
@@ -276,6 +277,7 @@ create_template_dir()
 | `report_path` | Directory of the consolidated report (default `report`) |
 | `report_formats` | Any of `json`, `html`, `junit` (default `json`, `html`); an empty list writes no report |
 | `timeout` | Seconds the whole workflow may take (no limit by default) |
+| `env` | Environment variables of every runner and program the workflow starts |
 
 ### Step types
 
@@ -283,18 +285,34 @@ Every step has a `name` and one action key. Every step also takes `continue_on_e
 
 | Action key | Other keys | What it does |
 |------------|------------|--------------|
-| `run` | `with` (required), `artifacts`, `timeout`, `isolated` | Runs one JSON action file with one runner |
-| `run_folder` | `with` (required), `artifacts`, `timeout`, `isolated` | Runs every `*.json` file of a folder, in name order |
-| `parallel_run` | `runners`, `scripts`, `executor_path`, `artifacts`; `timeout` beside it | Starts one process per script, one runner per script, and waits for all of them |
+| `run` | `with` (required), `artifacts`, `timeout`, `isolated`, `env` | Runs one JSON action file with one runner |
+| `run_folder` | `with` (required), `artifacts`, `timeout`, `isolated`, `env` | Runs every `*.json` file of a folder, in name order |
+| `parallel_run` | `runners`, `scripts`, `executor_path`, `artifacts`; `timeout`, `env` beside it | Starts one process per script, one runner per script, and waits for all of them |
 | `open_url` | `url_open_method` (`open`, `open_new`, `open_new_tab`) | Opens a URL in the default browser |
 | `download_file` | `file_path` (required) | Downloads a file |
 | `wait` | | Waits the given number of seconds |
 | `wait_for` | `url` (with `status`), `port` (with `host`) or `file`; `timeout` beside it | Waits until it is ready, 60 seconds at most by default |
-| `open_program` | `redirect_stdout`, `redirect_stderr` | Starts a program or command line |
+| `open_program` | `redirect_stdout`, `redirect_stderr`, `env` | Starts a program or command line |
 | `close_program` | | Closes the program started by the named `open_program` step |
 | `unzip_zipfile` | `zip_file_path` (required), `password`, `extract_path` | Extracts a zip archive |
 
 `with` and `runners` take the runner names listed under [Available Runners](#available-runners). The full rules are in the JSON Schema (`python -m test_pioneer schema`) and in the [Step Types](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/step-types.rst) documentation.
+
+### Variables and Secrets
+
+```yaml
+env:
+  BASE_URL: http://127.0.0.1:${{ env.PORT || '8080' }}
+jobs:
+  steps:
+    - name: load_test
+      run: tests/load.json
+      with: load-runner
+      env:
+        API_TOKEN: ${{ secrets.API_TOKEN }}
+```
+
+`${{ env.NAME }}` is replaced by an environment variable, or by the text after `||` when it is not set. `${{ secrets.NAME }}` does the same and masks the value in logs, reports and artifacts. A variable that is not set and has no default stops the workflow before its first step. `env` also sets the variables for the runners and programs the workflow starts. See [Variables and Secrets](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/variables.rst).
 
 ## Command Line
 
@@ -339,6 +357,7 @@ test_pioneer/
 ├── runner/             # runner registry and adapters (gui/web/api/load/file-runner)
 ├── schema/             # workflow vocabulary and JSON Schema
 ├── validation/         # YAML loader and lint rules
+├── variables/          # expressions, env and masked secrets
 ├── artifacts/          # run IDs, artifact collection and keep policy
 ├── report/             # consolidated JSON, HTML and JUnit reports
 ├── process/            # programs started by open_program
@@ -359,6 +378,7 @@ The full documentation is in [`docs/`](https://github.com/Jeffrey-Automations/Te
 - [Consolidated Report](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/reports.rst)
 - [Runners](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/runners.rst)
 - [Step Types](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/step-types.rst)
+- [Variables and Secrets](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/variables.rst)
 - [Docker](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/docker.rst)
 - [API Reference](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/api-reference.rst)
 

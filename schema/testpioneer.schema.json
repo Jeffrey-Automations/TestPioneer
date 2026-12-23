@@ -3,7 +3,7 @@
   "$id": "https://raw.githubusercontent.com/Integration-Automation/TestPioneer/main/schema/testpioneer.schema.json",
   "title": "TestPioneer workflow",
   "description": "A YAML workflow executed by test_pioneer.",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "type": "object",
   "required": [
     "jobs"
@@ -52,6 +52,10 @@
       "type": "integer",
       "minimum": 1,
       "description": "Seconds the whole workflow may take. What is running then is stopped and the steps after it do not run, except those with always_run."
+    },
+    "env": {
+      "type": "object",
+      "description": "Environment variables of every runner and program the workflow starts. Also usable in the workflow as ${{ env.NAME }}."
     },
     "jobs": {
       "type": "object",
@@ -171,7 +175,7 @@
         },
         "password": {
           "type": "string",
-          "description": "Password of an encrypted archive."
+          "description": "Password of an encrypted archive. Use ${{ secrets.NAME }}, not the password itself."
         },
         "extract_path": {
           "type": "string",
@@ -193,6 +197,10 @@
         "isolated": {
           "type": "boolean",
           "description": "Run the runner as a sub-process, so that its exit status counts. A step with a timeout always does."
+        },
+        "env": {
+          "type": "object",
+          "description": "Environment variables of what this step starts, in addition to the workflow's env."
         },
         "continue_on_error": {
           "type": "boolean",

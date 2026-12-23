@@ -5,6 +5,7 @@ from test_pioneer.artifacts.session import in_process_runner
 from test_pioneer.executor.run.isolated_run import run_isolated, runs_isolated
 from test_pioneer.executor.run.utils import select_with_runner
 from test_pioneer.logging.loggin_instance import step_log_check, test_pioneer_logger
+from test_pioneer.variables.expansion import step_environment
 
 
 def run_folder(step: dict, enable_logging: bool = False, mode: str = "run_folder") -> bool:
@@ -76,6 +77,7 @@ def run_folder(step: dict, enable_logging: bool = False, mode: str = "run_folder
 
     # Execute runner with JSON files
     # 使用 runner 執行 JSON 檔案
-    with in_process_runner(runner=str(step.get("with")), script=folder_path, artifacts=step.get("artifacts")):
+    with in_process_runner(runner=str(step.get("with")), script=folder_path, artifacts=step.get("artifacts"),
+                           environment=step_environment(step)):
         execute_with([str(path) for path in sorted(json_files)])
     return True

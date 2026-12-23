@@ -17,6 +17,7 @@ from test_pioneer.logging.loggin_instance import step_log_check, test_pioneer_lo
 from test_pioneer.runner.adapter import RunnerAdapter
 from test_pioneer.runner.registry import find_runner
 from test_pioneer.utils.package.check import is_installed
+from test_pioneer.variables.expansion import step_environment
 
 
 def _error(enable_logging: bool, message: str) -> None:
@@ -91,7 +92,7 @@ def run_isolated(step: Mapping[str, object], action: str, enable_logging: bool =
     deadline = step_deadline(step)
     for number, script in enumerate(scripts, start=1):
         part = None if action == "run" else number
-        request = RunnerRequest(adapter.name, script.as_posix(), part, step.get("artifacts"))
+        request = RunnerRequest(adapter.name, script.as_posix(), part, step.get("artifacts"), step_environment(step))
         if not _run_script(adapter, request, deadline, enable_logging):
             return False
     return bool(scripts)

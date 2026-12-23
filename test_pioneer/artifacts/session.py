@@ -41,6 +41,7 @@ from test_pioneer.report.service import write_reports
 from test_pioneer.runner.registry import find_runner
 from test_pioneer.schema.spec import ACTION_KEYS
 from test_pioneer.utils.exception.exceptions import YamlException
+from test_pioneer.variables.secrets import MIN_LENGTH, active_mask, mask, mask_result
 
 _RUNNER_ACTIONS = ("run", "run_folder")
 
@@ -200,6 +201,9 @@ class RunSession:
             self.deadline = Deadline.after(self._settings.timeout, "the workflow")
         self._tokens = (_CURRENT.set(self), set_step_log_sink(self.log))
         self.log("info", f"Run {self.result.run_id} started: {self.result.workflow or 'inline YAML'}")
+        secrets = active_mask()
+        if secrets is not None and secrets.incomplete:
+            self._warn(f"a secret, or a line of one, is shorter than {MIN_LENGTH} characters and is not masked")
 
     def __exit__(self, exc_type: object, error: BaseException | None, traceback: object) -> None:
         if isinstance(error, KeyboardInterrupt):
@@ -234,6 +238,7 @@ class RunSession:
 
     def log(self, level: str, message: str) -> None:
         """Add a line to the run's execution log; an error also becomes part of the step's message."""
+        message = mask(message)
         if level == "error":
             self._errors.append(message)
         if self._store is None:
@@ -365,6 +370,24 @@ class RunSession:
         label = f"{record.runner} ({record.script})"
         for warning in collect_files(invocation.patterns, directory, invocation.wall_started):
             self._warn(f"{label}: {warning}")
+        self._read_runner_report(self._store, invocation, directory, label)
+        self._mask_files(directory, label)
+
+    def _mask_files(self, directory: Path, label: str) -> None:
+        """Remove the secrets from what the runner wrote into its artifact directory."""
+        secrets = active_mask()
+        if secrets is None:
+            return
+        for path in directory.rglob("*"):
+            try:
+                if path.is_file():
+                    secrets.file(path)
+            except OSError as error:
+                self._warn(f"{label}: secrets may be left in {path.name}, which could not be rewritten: {error}")
+
+    def _read_runner_report(self, store: ArtifactStore, invocation: Invocation, directory: Path,
+                            label: str) -> None:
+        record = invocation.result
         adapter = find_runner(record.runner)
         if adapter is None or adapter.report is None:
             return
@@ -376,7 +399,7 @@ class RunSession:
         if parsed is not None:
             in_process = invocation.in_process
             record.cases = in_process_records.new_cases(record.runner, parsed) if in_process else parsed.cases
-            record.report = self._store.relative(parsed.source)
+            record.report = store.relative(parsed.source)
 
     def reject(self, runner: str, script: str, message: str) -> None:
         """Record a runner execution that could not start; the caller has already logged why."""
@@ -396,6 +419,7 @@ class RunSession:
         if store is not None:
             self._stop_log(store)
             self._settle_artifacts(store)
+        mask_result(result)
         self._write_reports()
         if store is not None and result.artifact_dir is not None:
             self._write_manifest(store)
@@ -461,21 +485,24 @@ def _environment(values: Mapping[str, str]) -> Iterator[None]:
 
 
 @contextmanager
-def in_process_runner(runner: str, script: str, artifacts: object = None) -> Iterator[None]:
+def in_process_runner(runner: str, script: str, artifacts: object = None,
+                      environment: Mapping[str, str] | None = None) -> Iterator[None]:
     """Record a runner call made in this process: its timing, its outcome and what it prints.
 
     The runner sees ``TEST_PIONEER_RUN_ID`` and ``TEST_PIONEER_ARTIFACT_DIR`` while it runs.
-    ``artifacts`` is the step's ``artifacts`` value. Outside ``execute_yaml`` this does nothing.
+    ``artifacts`` is the step's ``artifacts`` value and ``environment`` the variables of its
+    ``env``. Outside ``execute_yaml`` only these are set.
     """
     session = current_session()
     if session is None:
-        yield
+        with _environment(environment or {}):
+            yield
         return
     invocation = session.begin(runner, script, artifacts=artifacts)
     invocation.in_process = True
     status, message = Status.PASSED, None
     try:
-        with _environment(invocation.environment), tee_output(invocation.directory):
+        with _environment({**(environment or {}), **invocation.environment}), tee_output(invocation.directory):
             yield
     except KeyboardInterrupt:
         status = Status.CANCELLED

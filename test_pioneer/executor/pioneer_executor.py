@@ -1,3 +1,4 @@
+import os
 import time
 from collections.abc import Mapping
 from pathlib import Path
@@ -21,6 +22,8 @@ from test_pioneer.models.result import RunResult
 from test_pioneer.process.process_manager import process_manager_instance
 from test_pioneer.utils.exception.exceptions import WrongInputException, YamlException
 from test_pioneer.utils.package.check import is_installed
+from test_pioneer.variables.expansion import expand_workflow
+from test_pioneer.variables.secrets import masked
 
 # Step type to handler mapping
 # 步驟類型對應的處理函式
@@ -148,10 +151,17 @@ def execute_yaml(stream: str, yaml_type: str = "File", options: Optional[RunOpti
         RunResult: Status, steps and runner executions of this run.
                    此次執行的狀態、步驟與 runner 執行紀錄。
     """
-    yaml_data = _load_yaml(stream, yaml_type)
+    # Every variable is filled in before anything runs, so one that is not set stops the run here.
+    # 所有變數都在執行前代入，因此未設定的變數會在此處就中止執行。
+    expanded = expand_workflow(_load_yaml(stream, yaml_type), os.environ)
+    with masked(expanded.secrets):
+        return _execute(expanded.data, options, workflow=stream if yaml_type == "File" else None)
 
+
+def _execute(yaml_data: dict, options: Optional[RunOptions], workflow: Optional[str]) -> RunResult:
+    """Run a workflow whose variables are filled in."""
     enable_logging = set_logger(yaml_data=yaml_data)
-    session = RunSession(yaml_data, options, workflow=stream if yaml_type == "File" else None)
+    session = RunSession(yaml_data, options, workflow=workflow)
     recording, recorder = False, None
 
     try:

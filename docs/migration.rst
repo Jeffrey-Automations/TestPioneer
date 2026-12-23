@@ -80,8 +80,13 @@ After 0.1.43
 - **``python -m test_pioneer run`` closes the programs its workflow left open**, also after a
   failed step. ``-e`` and ``execute_yaml`` still leave them running.
 - **Keys that used to be ignored now have a meaning**: ``timeout`` at the top level and on a step,
-  ``isolated``, ``continue_on_error``, ``always_run`` and ``wait_for``. ``validate`` reported them as
+  ``isolated``, ``continue_on_error``, ``always_run``, ``wait_for`` and ``env``. ``validate`` reported them as
   unknown. A value that cannot be used is refused with a ``YamlException`` before any step runs.
+- **Text that contains** ``${{`` **is an expression** (:doc:`variables`). It used to be passed on as it was;
+  one that is not supported, or names a variable that is not set, now stops the workflow before its
+  first step. ``${NAME}`` and ``$NAME`` are not expressions and are left alone.
+- **A password in the workflow is a warning** of ``validate``, so ``validate --strict`` fails for it. Its value
+  is masked in logs and reports.
 - **The runner packages have a minimum version** (:doc:`artifacts`, "Native Support"): the first
   releases that exit with a non-zero status when an action fails.
 

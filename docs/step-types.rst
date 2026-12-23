@@ -40,6 +40,9 @@ Execute a single JSON test script using a specified runner.
    * - ``isolated``
      - No
      - ``true`` runs the runner as a sub-process. See `Isolated Runners`_.
+   * - ``env``
+     - No
+     - Environment variables for the runner. See :doc:`variables`.
 
 run_folder
 ----------
@@ -76,6 +79,9 @@ Execute all JSON files inside a specified folder using a single runner.
    * - ``isolated``
      - No
      - ``true`` runs the runner as a sub-process. See `Isolated Runners`_.
+   * - ``env``
+     - No
+     - Environment variables for the runner. See :doc:`variables`.
 
 parallel_run
 ------------
@@ -113,7 +119,8 @@ separate sub-processes and monitored until all complete.
        ``scripts``. See :doc:`reports`.
 
 ``timeout``, beside ``parallel_run`` rather than inside it, limits how long all of them may take
-together. See `Time Limits`_.
+together. See `Time Limits`_. ``env``, also beside it, holds environment variables for all of them
+(:doc:`variables`).
 
 Each runner's exit code and output are recorded in the run result (:doc:`artifacts`). A runner
 that fails makes the step and the run ``failed``, but does not stop the steps after it.
@@ -274,6 +281,9 @@ later using ``close_program``.
    * - ``redirect_stderr``
      - No
      - File path to redirect standard error. Output that is not redirected is discarded.
+   * - ``env``
+     - No
+     - Environment variables for the program. See :doc:`variables`.
 
 A program that no step closed is closed when ``python -m test_pioneer run`` ends. With ``-e`` and
 ``execute_yaml`` it keeps running, so that a later ``execute_yaml`` call in the same process can
@@ -317,7 +327,7 @@ Extract a zip archive.
      unzip_zipfile: true
      zip_file_path: ./downloads/asset.zip
      extract_path: ./assets/
-     password: secret123
+     password: ${{ secrets.ASSET_PASSWORD }}
 
 .. list-table::
    :header-rows: 1
@@ -334,7 +344,7 @@ Extract a zip archive.
      - Directory to extract into. Defaults to current directory.
    * - ``password``
      - No
-     - Password for encrypted zip files.
+     - Password for encrypted zip files. Keep it in an environment variable: see :doc:`variables`.
 
 Failed Steps
 ------------

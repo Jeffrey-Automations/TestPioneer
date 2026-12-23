@@ -1,7 +1,9 @@
 """Start external programs and stop them together with everything they started."""
+import os
 import shlex
 import subprocess
 import sys
+from collections.abc import Mapping
 from typing import IO, List, Optional, Union
 
 import psutil
@@ -42,6 +44,7 @@ class ExecuteProcess:
         self,
         redirect_stdout: Union[str, int] = subprocess.DEVNULL,
         redirect_stderr: Union[str, int] = subprocess.DEVNULL,
+        environment: Optional[Mapping[str, str]] = None,
     ):
         """
         Output that is not redirected is discarded. It must not go to a pipe that nobody reads: the
@@ -53,11 +56,14 @@ class ExecuteProcess:
                                                標準輸出重定向檔案路徑或 subprocess 常數。
             redirect_stderr (Union[str, int]): Path to stderr file or a subprocess constant.
                                                標準錯誤輸出重定向檔案路徑或 subprocess 常數。
+            environment (Mapping[str, str], optional): Variables added to the environment of the program.
+                                                       加入程式環境的變數。
         """
         super().__init__()
         self.process: Optional[subprocess.Popen[bytes]] = None
         self.redirect_stdout: Union[str, int] = redirect_stdout
         self.redirect_stderr: Union[str, int] = redirect_stderr
+        self.environment: Mapping[str, str] = environment or {}
         self._files: List[IO[str]] = []
 
     def _target(self, redirect: Union[str, int]) -> Union[IO[str], int]:
@@ -98,6 +104,7 @@ class ExecuteProcess:
                 stdout=self._target(self.redirect_stdout),
                 stderr=self._target(self.redirect_stderr),
                 shell=False,
+                env={**os.environ, **self.environment} if self.environment else None,
             )
         except BaseException:
             self._close_files()

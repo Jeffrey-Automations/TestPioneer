@@ -16,6 +16,8 @@ File Structure
    report_path: "report"                 # Optional: where the consolidated report is written
    report_formats: [json, html]          # Optional: json, html, junit; [] for no report
    timeout: 1800                         # Optional: seconds the whole workflow may take
+   env:                                  # Optional: environment variables of what it starts
+     BASE_URL: http://127.0.0.1:8080
    jobs:
      steps:
        - name: step_name
@@ -56,6 +58,9 @@ Top-Level Keys
      - No
      - Seconds the whole workflow may take. No limit by default. See :doc:`step-types`, "Time
        Limits".
+   * - ``env``
+     - No
+     - Environment variables for every runner and program the workflow starts. See :doc:`variables`.
    * - ``jobs``
      - Yes
      - Container for the ``steps`` list.

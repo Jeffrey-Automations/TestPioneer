@@ -3,10 +3,30 @@ from contextvars import ContextVar, Token
 from logging.handlers import RotatingFileHandler
 from typing import Callable, Optional
 
+from test_pioneer.variables.secrets import mask
+
 # Create a named logger (avoid setting root logger level to prevent global side effects)
 # 建立名為 "TestPioneer" 的 logger（避免設定 root logger 等級以防止全域副作用）
 test_pioneer_logger = logging.getLogger("TestPioneer")
 test_pioneer_logger.setLevel(logging.DEBUG)
+
+
+class _SecretFilter(logging.Filter):  # pylint: disable=too-few-public-methods  # the logging interface
+    """
+    Hide the secrets of the run in progress in every record of the logger.
+    在 logger 的每一筆紀錄中隱藏目前執行的機密值。
+    """
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        """
+        Replace the message by its masked text; no record is dropped.
+        將訊息換成遮蔽後的文字；不會丟棄任何紀錄。
+        """
+        record.msg, record.args = mask(record.getMessage()), None
+        return True
+
+
+test_pioneer_logger.addFilter(_SecretFilter())
 
 # Receives every step message as (level, message), whether or not pioneer_log is set.
 # The run session uses it to write the run's own execution log.

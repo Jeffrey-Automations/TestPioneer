@@ -125,6 +125,20 @@ A **warning** depends on the machine the check runs on, or is a leftover that th
      - error
      - ``wait_for`` has none or several of ``url``, ``port`` and ``file``, or its ``url`` is not an
        ``http`` or ``https`` one.
+   * - ``invalid-expression``
+     - error
+     - A ``${{ ... }}`` that is not one of the supported expressions, or that is used in ``name`` or
+       ``close_program``. See :doc:`variables`.
+   * - ``invalid-env``
+     - error
+     - A name or a value in ``env`` that cannot be an environment variable.
+   * - ``undefined-variable``
+     - warning
+     - A variable without a default that is not set on this machine. The workflow does not start
+       without it.
+   * - ``plain-text-secret``
+     - warning
+     - A ``password`` that is written in the workflow.
    * - ``runners-scripts-mismatch``
      - error
      - ``runners`` and ``scripts`` of a ``parallel_run`` step have different lengths.
@@ -161,7 +175,7 @@ JSON Output
 .. code-block:: json
 
    {
-     "schema_version": "1.1.0",
+     "schema_version": "1.2.0",
      "ok": false,
      "files": [
        {

@@ -27,7 +27,9 @@ from test_pioneer.schema.spec import (
 )
 from test_pioneer.utils.package.check import is_installed
 from test_pioneer.validation.schema_validator import suggestion
+from test_pioneer.validation.variable_rules import check_variables
 from test_pioneer.validation.yaml_loader import YamlDocument
+from test_pioneer.variables.expressions import has_expression
 
 STEPS_PATH: YamlPath = ("jobs", "steps")
 
@@ -228,7 +230,7 @@ class _Linter:  # pylint: disable=too-few-public-methods  # one entry point over
                         path, on_key=True)
             return
         url = block.get("url")
-        if isinstance(url, str) and url and not url.startswith(("http://", "https://")):
+        if isinstance(url, str) and url and not has_expression(url) and not url.startswith(("http://", "https://")):
             self._error("wait-for-target", "'url' must start with http:// or https://", path + ("url",))
         for target, companions in WAIT_FOR_FIELDS.items():
             for key in companions:
@@ -274,8 +276,11 @@ class _Linter:  # pylint: disable=too-few-public-methods  # one entry point over
                       f"'{runner}' needs the '{package}' package, which is not installed here.{hint}", path)
 
     def _resolve(self, value: str | None) -> Path | None:
-        """Resolve a workflow path the way the executor does: against the working directory."""
-        if value is None:
+        """Resolve a workflow path the way the executor does: against the working directory.
+
+        A path that a variable decides is not known here.
+        """
+        if value is None or has_expression(value):
             return None
         try:
             return (self._base_dir / value).resolve()
@@ -310,4 +315,4 @@ def run_lint_rules(document: YamlDocument, options: LintOptions | None = None) -
 
     Parts that do not have the expected shape are skipped: the schema check reports those.
     """
-    return _Linter(document, options or LintOptions()).run()
+    return _Linter(document, options or LintOptions()).run() + check_variables(document)

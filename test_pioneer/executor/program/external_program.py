@@ -6,6 +6,7 @@ from collections.abc import Mapping
 from test_pioneer.logging.loggin_instance import step_log_check, test_pioneer_logger
 from test_pioneer.process.execute_process import ExecuteProcess
 from test_pioneer.process.process_manager import process_manager_instance
+from test_pioneer.variables.expansion import step_environment
 
 _REDIRECT_KEYS = ("redirect_stdout", "redirect_stderr")
 
@@ -74,7 +75,7 @@ def open_program(step: Mapping[str, object], name: str, enable_logging: bool = F
 
     # Registered only once it runs, so a program that could not start does not keep its name.
     # 成功啟動後才註冊，無法啟動的程式不會佔用名稱。
-    execute_process = ExecuteProcess(**redirects)
+    execute_process = ExecuteProcess(**redirects, environment=step_environment(step))
     execute_process.start_process(program)
     process_manager_instance.process_dict[name] = execute_process
     return True

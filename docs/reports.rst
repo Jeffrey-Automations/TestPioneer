@@ -139,7 +139,8 @@ execution:
      - FileAutomation writes no report, so only its outcome and output are known.
 
 The parameters of web and GUI actions are left out of the test name, because they can hold text
-that was typed, such as a password.
+that was typed, such as a password. The value of a secret that the workflow uses is masked everywhere
+in the report (:doc:`variables`).
 
 This is how a failed action of a ``run`` or ``run_folder`` step is noticed: a runner called inside the
 TestPioneer process raises nothing when an action of a script fails; the failure is only in its

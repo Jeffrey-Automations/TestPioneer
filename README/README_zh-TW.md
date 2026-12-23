@@ -19,6 +19,7 @@
 - **單一報告** - 所有 Runner 的結果合併成一份 JSON 與 HTML 報告，並可選擇輸出 JUnit XML
 - **影片錄製** - 內建測試過程錄影功能，方便除錯
 - **流程控制** - 可為單一步驟或整個流程設定時限、等待服務就緒，並讓指定步驟在失敗後仍會執行
+- **變數與機密** - 由環境變數取值，機密值在日誌、報告與產物中都會被遮蔽
 - **程序管理** - 啟動/終止外部程式，支援 stdout/stderr 重新導向
 - **跨平台** - 支援 Windows、macOS 及 Linux（Python 3.11+）
 
@@ -276,6 +277,7 @@ create_template_dir()
 | `report_path` | Directory of the consolidated report (default `report`) |
 | `report_formats` | Any of `json`, `html`, `junit` (default `json`, `html`); an empty list writes no report |
 | `timeout` | Seconds the whole workflow may take (no limit by default) |
+| `env` | Environment variables of every runner and program the workflow starts |
 
 ### 步驟類型
 
@@ -283,18 +285,34 @@ create_template_dir()
 
 | 動作鍵 | 其他鍵 | 作用 |
 |------------|------------|--------------|
-| `run` | `with` (required), `artifacts`, `timeout`, `isolated` | Runs one JSON action file with one runner |
-| `run_folder` | `with` (required), `artifacts`, `timeout`, `isolated` | Runs every `*.json` file of a folder, in name order |
-| `parallel_run` | `runners`, `scripts`, `executor_path`, `artifacts`; `timeout` beside it | Starts one process per script, one runner per script, and waits for all of them |
+| `run` | `with` (required), `artifacts`, `timeout`, `isolated`, `env` | Runs one JSON action file with one runner |
+| `run_folder` | `with` (required), `artifacts`, `timeout`, `isolated`, `env` | Runs every `*.json` file of a folder, in name order |
+| `parallel_run` | `runners`, `scripts`, `executor_path`, `artifacts`; `timeout`, `env` beside it | Starts one process per script, one runner per script, and waits for all of them |
 | `open_url` | `url_open_method` (`open`, `open_new`, `open_new_tab`) | Opens a URL in the default browser |
 | `download_file` | `file_path` (required) | Downloads a file |
 | `wait` | | Waits the given number of seconds |
 | `wait_for` | `url` (with `status`), `port` (with `host`) or `file`; `timeout` beside it | Waits until it is ready, 60 seconds at most by default |
-| `open_program` | `redirect_stdout`, `redirect_stderr` | Starts a program or command line |
+| `open_program` | `redirect_stdout`, `redirect_stderr`, `env` | Starts a program or command line |
 | `close_program` | | Closes the program started by the named `open_program` step |
 | `unzip_zipfile` | `zip_file_path` (required), `password`, `extract_path` | Extracts a zip archive |
 
 `with` 與 `runners` 填入 [可用 Runner](#可用-runner) 列出的 Runner 名稱。完整規則見 JSON Schema（`python -m test_pioneer schema`）與[步驟類型](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/step-types.rst)文件。
+
+### 變數與機密
+
+```yaml
+env:
+  BASE_URL: http://127.0.0.1:${{ env.PORT || '8080' }}
+jobs:
+  steps:
+    - name: load_test
+      run: tests/load.json
+      with: load-runner
+      env:
+        API_TOKEN: ${{ secrets.API_TOKEN }}
+```
+
+`${{ env.NAME }}` 會換成環境變數的值；未設定時則用 `||` 後面的文字。`${{ secrets.NAME }}` 的作用相同，並會在日誌、報告與產物中遮蔽該值。變數未設定又沒有預設文字時，流程在第一個步驟之前就會停止。`env` 也會為流程所啟動的 Runner 與程式設定這些變數。詳見[變數與機密](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/variables.rst)。
 
 ## 命令列
 
@@ -339,6 +357,7 @@ test_pioneer/
 ├── runner/             # runner registry and adapters (gui/web/api/load/file-runner)
 ├── schema/             # workflow vocabulary and JSON Schema
 ├── validation/         # YAML loader and lint rules
+├── variables/          # expressions, env and masked secrets
 ├── artifacts/          # run IDs, artifact collection and keep policy
 ├── report/             # consolidated JSON, HTML and JUnit reports
 ├── process/            # programs started by open_program
@@ -359,6 +378,7 @@ test/                   # tests
 - [合併報告](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/reports.rst)
 - [Runner](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/runners.rst)
 - [步驟類型](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/step-types.rst)
+- [變數與機密](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/variables.rst)
 - [Docker](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/docker.rst)
 - [API 參考](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/api-reference.rst)
 
