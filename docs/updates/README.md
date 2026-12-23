@@ -58,6 +58,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261224-01 | 2026-12-24 | Release 1.0.0 | #done #release | [2026-12](2026-12.md) |
 | U-20261223-20 | 2026-12-23 | Release 0.1.44 | #done #release #ci | [2026-12](2026-12.md) |
 | U-20261223-19 | 2026-12-23 | Version 1.0 brings no runner by default | #done #release #packaging #docs | [2026-12](2026-12.md) |
 | U-20261223-18 | 2026-12-23 | The way to version 1.0 is prepared | #done #release #ci #cli | [2026-12](2026-12.md) |
@@ -122,7 +123,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | File | Period | Entries |
 |---|---|---:|
-| [2026-12.md](2026-12.md) | 2026-12 | 20 |
+| [2026-12.md](2026-12.md) | 2026-12 | 21 |
 | [2026-11.md](2026-11.md) | 2026-11 | 3 |
 | [2026-10.md](2026-10.md) | 2026-10 | 23 |
 | [2026-09.md](2026-09.md) | 2026-09 | 13 |
