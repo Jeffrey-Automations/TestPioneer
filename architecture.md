@@ -41,8 +41,8 @@ that result, and one consolidated report (JSON, HTML, optional JUnit XML) is wri
 | `test_pioneer/executor/program/external_program.py` | `open_program` / `close_program` steps, with optional stdout/stderr redirect |
 | `test_pioneer/executor/time/wait.py` | `wait` step (`blocked_wait`) |
 | `test_pioneer/executor/test_recorder/` | `logger.set_logger` (`pioneer_log` file handler); `video_recoder.set_recorder` (screen recording through `je_auto_control.RecordingThread`) |
-| `test_pioneer/process/` | `ExecuteProcess` (psutil-backed) and `process_manager_instance` (named programs and the set of used step names) |
-| `test_pioneer/project/` | `create_template_dir` scaffolding (default parent `.TestPioneer`), templates in `template/template.py` |
+| `test_pioneer/process/` | `ExecuteProcess` (one program and its redirect files), `kill_process_tree` (psutil) and `process_manager_instance` (named programs and the set of used step names) |
+| `test_pioneer/project/` | `create_template_dir` scaffolding (default parent `.TestPioneer`): a workflow that runs as it is and the script it runs, from `template/template.py` |
 | `test_pioneer/logging/loggin_instance.py` | `test_pioneer_logger`, `TestPioneerHandler`, `step_log_check`, and `set_step_log_sink`, through which the run session receives every step message whether or not `pioneer_log` is set |
 | `test_pioneer/utils/` | `exception/` (exceptions and tags), `package/check.py` (`is_installed`) |
 | `test/` | pytest suite. `test/unit_test/` holds the sample workflows that CI's integration job executes, excluded from pytest by `addopts = "--ignore=test/unit_test"`. They need no browser, display or external service except one small download: a page from `site/` is served with `http.server` and tested with the API, load and file runners. Each `test_*.py` there exits 1 when its run does not pass; what the runners write goes to `output/` |
@@ -55,7 +55,8 @@ that result, and one consolidated report (JSON, HTML, optional JUnit XML) is wri
 - **Python**: `from test_pioneer import execute_yaml, create_template_dir`. Call
   `execute_yaml(stream, yaml_type="File", options=None)` with a path, or with `yaml_type="String"`
   and inline YAML. It returns a `RunResult`; `RunOptions(run_id, artifacts_path, keep_artifacts,
-  report_path, report_formats)` overrides the workflow's own settings.
+  report_path, report_formats)` overrides the workflow's own settings, and `close_programs=True`
+  closes at the end the programs that the run opened and no step closed.
   `validate_yaml` (syntax and schema) and `lint_yaml` (the same plus the lint rules) take the same
   two arguments and return a `ValidationResult`; `load_yaml` returns the parsed `YamlDocument` and
   `get_yaml_schema` the schema as a dict.
@@ -64,7 +65,8 @@ that result, and one consolidated report (JSON, HTML, optional JUnit XML) is wri
     unless an exception is raised, whatever the steps did;
   - `python -m test_pioneer run [--run_id ID] [--artifacts_path DIR]
     [--keep_artifacts {on_failure,always,never}] [--report_path DIR] [--report_formats FORMATS]
-    <file.yml>` executes one and exits 0 when the run passed, 1 when it did not;
+    <file.yml>` executes one and exits 0 when the run passed, 1 when it did not. Programs the
+    workflow left open are closed when it ends; with `-e` and `execute_yaml` they keep running;
   - `python -m test_pioneer validate [--format {text,json}] [--strict] [--base_dir DIR]
     [--no_file_check] <file.yml>...` checks workflows without executing them and exits 1 on an
     error (or on a warning with `--strict`);
@@ -125,7 +127,8 @@ end → collect_files (the step's artifacts: patterns, files changed since the r
   copied to collected/) → find_runner(runner).report.read(directory) → RunnerResult.cases
   (an in-process call keeps only the records that no earlier call of that runner reported)
   → a runner that ended normally but recorded a failed test becomes failed
-__exit__ → run status = worst step status → on_failure: a passed run is removed entirely, a
+__exit__ → close_programs: programs opened by this run and still open are closed
+  → run status = worst step status → on_failure: a passed run is removed entirely, a
   failed one keeps testpioneer/ and the runners that did not pass
   → write_reports (<report_path>/testpioneer-report.{json,html}, testpioneer-junit.xml)
   → manifest.json

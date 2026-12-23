@@ -15,10 +15,13 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import BinaryIO
 
+import psutil
+
 from test_pioneer.artifacts.capture import STDERR_LOG, STDOUT_LOG, LogEcho, drop_if_empty
 from test_pioneer.artifacts.session import Invocation, RunSession, current_session
 from test_pioneer.logging.loggin_instance import test_pioneer_logger
 from test_pioneer.models.result import Status
+from test_pioneer.process.execute_process import kill_process_tree
 
 
 @dataclass(frozen=True)
@@ -62,6 +65,13 @@ class RunnerProcess:
             drop_if_empty(echo.path)
         self.handles, self.echoes = [], []
 
+    def _kill(self) -> None:
+        """Stop the runner and whatever it started, such as a browser or its driver."""
+        try:
+            kill_process_tree(self.process.pid)
+        except (OSError, psutil.Error) as error:
+            test_pioneer_logger.debug("Failed to stop process %s: %s", self.process.pid, error)
+
     def close(self) -> None:
         """Record the exit code of a finished process: zero passed, anything else failed."""
         self._release()
@@ -75,10 +85,7 @@ class RunnerProcess:
 
     def cancel(self) -> None:
         """Stop a process that is still running because the wait was interrupted."""
-        try:
-            self.process.terminate()
-        except OSError as error:
-            test_pioneer_logger.debug("Failed to terminate process %s: %s", self.process.pid, error)
+        self._kill()
         self._release()
         if self.session is not None and self.invocation is not None:
             self.session.end(self.invocation, Status.CANCELLED, message="interrupted")

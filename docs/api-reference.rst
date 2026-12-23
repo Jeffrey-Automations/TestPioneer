@@ -22,8 +22,10 @@ Execute a YAML test workflow and return what happened.
 - ``yaml_type`` (str) -- ``"File"`` (default) to read from a file path, or ``"String"``
   to parse the stream as a YAML string directly.
 - ``options`` (RunOptions | None) -- ``RunOptions(run_id=None, artifacts_path=None,
-  keep_artifacts=None, report_path=None, report_formats=None)``. A field left at ``None`` is
-  read from the workflow key of the same name and then defaulted; a run ID is generated.
+  keep_artifacts=None, report_path=None, report_formats=None, close_programs=False)``. A field
+  left at ``None`` is read from the workflow key of the same name and then defaulted; a run ID is
+  generated. ``close_programs`` closes, when the run ends, the programs that its ``open_program``
+  steps started and no step closed.
 
 **Returns:** a ``RunResult`` (see :doc:`artifacts`) with these attributes:
 

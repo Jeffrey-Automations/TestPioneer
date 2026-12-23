@@ -32,6 +32,7 @@ from test_pioneer.artifacts.context import (
 from test_pioneer.artifacts.store import ArtifactStore, RunDirectoryExistsError
 from test_pioneer.logging.loggin_instance import reset_step_log_sink, set_step_log_sink
 from test_pioneer.models.result import RunnerResult, RunResult, Status, StepResult, utc_now, worst_status
+from test_pioneer.process.process_manager import process_manager_instance
 from test_pioneer.report.formats import DEFAULT_REPORT_FORMATS, DEFAULT_REPORT_PATH, REPORT_FORMATS
 from test_pioneer.report.repeats import in_process_records
 from test_pioneer.report.service import write_reports
@@ -51,7 +52,9 @@ class RunOptions:
     ``on_failure`` (default: a run that passed leaves nothing, a failed one keeps the artifacts
     of what failed), ``always`` or ``never``. ``report_path`` is the directory of the consolidated
     report (default ``report``) and ``report_formats`` its formats out of ``json``, ``html`` and
-    ``junit`` (default ``json`` and ``html``; empty for no report).
+    ``junit`` (default ``json`` and ``html``; empty for no report). ``close_programs`` stops, when
+    the run ends, the programs its ``open_program`` steps started and no step closed; by default
+    they keep running and a later run in this process can close them.
     """
 
     run_id: str | None = None
@@ -59,6 +62,7 @@ class RunOptions:
     keep_artifacts: str | None = None
     report_path: str | None = None
     report_formats: Sequence[str] | None = None
+    close_programs: bool = False
 
 
 @dataclass(frozen=True)
@@ -68,6 +72,7 @@ class _Settings:
     keep: str
     report_path: Path
     report_formats: tuple[str, ...]
+    close_programs: bool
 
 
 @dataclass
@@ -115,7 +120,8 @@ def _settings(options: RunOptions, yaml_data: Mapping[str, object]) -> _Settings
     if keep not in KEEP_POLICIES:
         raise YamlException(f"keep_artifacts must be one of {', '.join(KEEP_POLICIES)}, got: {keep!r}")
     report_path = _setting(options.report_path, yaml_data, "report_path", DEFAULT_REPORT_PATH)
-    return _Settings(keep, Path(report_path), _report_formats(options.report_formats, yaml_data))
+    return _Settings(keep, Path(report_path), _report_formats(options.report_formats, yaml_data),
+                     options.close_programs)
 
 
 def _action_of(step: Mapping[str, object]) -> str:
@@ -149,6 +155,7 @@ class RunSession:
         self._started = time.monotonic()
         self._step: StepResult | None = None
         self._errors: list[str] = []
+        self._programs_before = dict(process_manager_instance.process_dict)
         self._tokens: tuple[Token[RunSession | None], Token[Callable[[str, str], None] | None]] | None = None
 
     def __enter__(self) -> None:
@@ -164,6 +171,9 @@ class RunSession:
             self.result.status = Status.CANCELLED
         elif error is not None:
             self.fail(repr(error))
+        if self._settings.close_programs:
+            for name in process_manager_instance.close_opened_since(self._programs_before):
+                self.log("info", f"Program {name!r} was still open and has been closed")
         if self._tokens is not None:
             _CURRENT.reset(self._tokens[0])
             reset_step_log_sink(self._tokens[1])

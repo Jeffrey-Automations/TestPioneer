@@ -1,9 +1,35 @@
+"""Start external programs and stop them together with everything they started."""
 import shlex
 import subprocess
 import sys
-from typing import Union, Optional, List
+from typing import IO, List, Optional, Union
 
 import psutil
+
+# How long a killed process may take to disappear before it is given up on.
+_KILL_WAIT_SECONDS = 5
+
+
+def kill_process_tree(pid: int) -> None:
+    """
+    Kill a process and all its children, and wait until they are gone.
+    終止程序與其所有子程序，並等待它們結束。
+
+    Args:
+        pid (int): Process ID of the parent. A process that has already ended is ignored.
+                   父程序的 ID；已結束的程序會被忽略。
+    """
+    try:
+        parent = psutil.Process(pid)
+        processes = [*parent.children(recursive=True), parent]
+    except psutil.NoSuchProcess:
+        return
+    for process in processes:
+        try:
+            process.kill()
+        except psutil.NoSuchProcess:
+            continue
+    psutil.wait_procs(processes, timeout=_KILL_WAIT_SECONDS)
 
 
 class ExecuteProcess:
@@ -14,27 +40,44 @@ class ExecuteProcess:
 
     def __init__(
         self,
-        redirect_stdout: Union[str, int] = subprocess.PIPE,
-        redirect_stderr: Union[str, int] = subprocess.PIPE,
+        redirect_stdout: Union[str, int] = subprocess.DEVNULL,
+        redirect_stderr: Union[str, int] = subprocess.DEVNULL,
     ):
         """
+        Output that is not redirected is discarded. It must not go to a pipe that nobody reads: the
+        program would stop at its next write once the pipe is full.
+        未重定向的輸出會被捨棄。不能送進沒有人讀取的 pipe，否則 pipe 滿了之後程式會停在下一次寫入。
+
         Args:
-            redirect_stdout (Union[str, int]): Path to stdout file or PIPE.
-                                               標準輸出重定向檔案路徑或 PIPE。
-            redirect_stderr (Union[str, int]): Path to stderr file or PIPE.
-                                               標準錯誤輸出重定向檔案路徑或 PIPE。
+            redirect_stdout (Union[str, int]): Path to stdout file or a subprocess constant.
+                                               標準輸出重定向檔案路徑或 subprocess 常數。
+            redirect_stderr (Union[str, int]): Path to stderr file or a subprocess constant.
+                                               標準錯誤輸出重定向檔案路徑或 subprocess 常數。
         """
         super().__init__()
-        self.process: Optional[subprocess.Popen] = None
+        self.process: Optional[subprocess.Popen[bytes]] = None
         self.redirect_stdout: Union[str, int] = redirect_stdout
         self.redirect_stderr: Union[str, int] = redirect_stderr
-        self._stdout_file = None
-        self._stderr_file = None
+        self._files: List[IO[str]] = []
+
+    def _target(self, redirect: Union[str, int]) -> Union[IO[str], int]:
+        """Return what Popen writes to: the opened file of a path, or the constant itself."""
+        if not isinstance(redirect, str):
+            return redirect
+        # Closed by _close_files: when the start fails, or when the program is stopped.
+        file = open(redirect, "w", encoding="utf-8")  # pylint: disable=consider-using-with
+        self._files.append(file)
+        return file
+
+    def _close_files(self) -> None:
+        for file in self._files:
+            file.close()
+        self._files = []
 
     def start_process(self, shell_command: Union[str, List[str]]) -> None:
         """
-        Start a subprocess with given command.
-        使用指定的命令啟動子程序。
+        Start a subprocess with given command. Raises ``OSError`` when it cannot be started.
+        使用指定的命令啟動子程序。無法啟動時拋出 ``OSError``。
 
         Args:
             shell_command (Union[str, List[str]]): Command to execute as string or argument list.
@@ -48,27 +91,17 @@ class ExecuteProcess:
             is_windows = sys.platform in ("win32", "cygwin", "msys")
             args = shlex.split(shell_command, posix=not is_windows)
 
-        # 設定 stdout 重定向
-        if isinstance(self.redirect_stdout, str):
-            self._stdout_file = open(self.redirect_stdout, "w")
-            stdout_target = self._stdout_file
-        else:
-            stdout_target = subprocess.PIPE
-
-        # 設定 stderr 重定向
-        if isinstance(self.redirect_stderr, str):
-            self._stderr_file = open(self.redirect_stderr, "w")
-            stderr_target = self._stderr_file
-        else:
-            stderr_target = subprocess.PIPE
-
-        # 建立子程序
-        self.process = subprocess.Popen(
-            args=args,
-            stdout=stdout_target,
-            stderr=stderr_target,
-            shell=False,
-        )
+        try:
+            # 建立子程序
+            self.process = subprocess.Popen(
+                args=args,
+                stdout=self._target(self.redirect_stdout),
+                stderr=self._target(self.redirect_stderr),
+                shell=False,
+            )
+        except BaseException:
+            self._close_files()
+            raise
 
     def exit_program(self) -> None:
         """
@@ -78,18 +111,6 @@ class ExecuteProcess:
         if not self.process:
             return
         try:
-            process = psutil.Process(self.process.pid)
-            for proc in process.children(recursive=True):
-                proc.kill()
-            process.kill()
-        except psutil.NoSuchProcess:
-            pass
+            kill_process_tree(self.process.pid)
         finally:
-            # Close redirected file handles
-            # 關閉重定向的檔案處理器
-            for f in (getattr(self, "_stdout_file", None), getattr(self, "_stderr_file", None)):
-                if f is not None:
-                    try:
-                        f.close()
-                    except OSError:
-                        pass
+            self._close_files()

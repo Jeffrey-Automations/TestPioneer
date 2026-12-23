@@ -4,6 +4,21 @@ Changelog
 Unreleased
 ----------
 
+- A program started by ``open_program`` no longer hangs once it has printed more than a pipe holds
+- ``python -m test_pioneer run`` closes the programs its workflow left open
+  (``RunOptions(close_programs=True)`` in Python)
+- ``close_program`` fails when no open program has the name it gives
+- A program that could not be started no longer keeps its step name
+- The password of an encrypted archive now reaches ``unzip_zipfile`` as the bytes it needs
+- An unusable ``executor_path`` fails the ``parallel_run`` step instead of raising ``TypeError``
+- Interrupting ``parallel_run`` also stops what its runners started, such as a browser
+- ``create_template_dir`` writes a starter workflow that runs as it is
+- Minimum versions for the runner packages (:doc:`artifacts`)
+
+v0.1.38 to v0.1.43
+------------------
+
+- Python 3.11 is the lowest supported version (0.1.42)
 - Workflow validation without execution: ``python -m test_pioneer validate``, a versioned JSON
   Schema (``schema/testpioneer.schema.json``) and lint rules, with diagnostics located by line
   and column (:doc:`validation`)

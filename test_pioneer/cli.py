@@ -55,7 +55,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     run = commands.add_parser(
         "run", help="execute a workflow and exit with its result",
-        description="Execute a workflow. Exits 0 when the run passed and 1 when it did not.",
+        description="Execute a workflow. Exits 0 when the run passed and 1 when it did not. "
+                    "Programs the workflow opened and did not close are closed when it ends.",
     )
     run.add_argument("file", help="workflow YAML file to execute")
     run.add_argument("--run_id", help="name of this run (default: generated)")
@@ -157,7 +158,7 @@ def _run_summary(result: RunResult) -> str:
 def _run(args: argparse.Namespace) -> int:
     options = RunOptions(run_id=args.run_id, artifacts_path=args.artifacts_path,
                          keep_artifacts=args.keep_artifacts, report_path=args.report_path,
-                         report_formats=args.report_formats)
+                         report_formats=args.report_formats, close_programs=True)
     result = execute_yaml(args.file, options=options)
     for warning in result.warnings:
         print(f"warning: {warning}", file=sys.stderr)

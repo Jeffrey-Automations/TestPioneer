@@ -202,10 +202,14 @@ later using ``close_program``.
      - Path or command to the program to launch.
    * - ``redirect_stdout``
      - No
-     - File path to redirect standard output.
+     - File path to redirect standard output. Output that is not redirected is discarded.
    * - ``redirect_stderr``
      - No
-     - File path to redirect standard error.
+     - File path to redirect standard error. Output that is not redirected is discarded.
+
+A program that no step closed is closed when ``python -m test_pioneer run`` ends. With ``-e`` and
+``execute_yaml`` it keeps running, so that a later ``execute_yaml`` call in the same process can
+close it; ``RunOptions(close_programs=True)`` closes it there too.
 
 The step fails when a program opened under the same name, by this or an earlier ``execute_yaml``
 call in the same process, has not been closed yet.
@@ -231,6 +235,8 @@ Terminate a program that was previously launched by ``open_program``. Uses the s
    * - ``close_program``
      - Yes
      - The ``name`` of the ``open_program`` step to close.
+
+The step fails when no open program has that name.
 
 unzip_zipfile
 -------------

@@ -1,6 +1,8 @@
 """Tests for test_pioneer.executor.run.parallel_run"""
 from unittest.mock import patch, MagicMock
 
+import pytest
+
 from test_pioneer.executor.run.parallel_run import parallel_run
 
 
@@ -80,6 +82,17 @@ class TestParallelRun:
         }
         result = parallel_run(step)
         assert result is True  # Returns True after skipping unknown runner
+
+
+@pytest.mark.parametrize("executor_path", ["py.exe", 3])
+@patch("test_pioneer.executor.run.parallel_run.shutil.which", return_value=None)
+@patch("test_pioneer.executor.run.runner_process.subprocess.Popen")
+def test_without_a_python_executable_nothing_is_started(mock_popen, _mock_which, executor_path, tmp_path):
+    script = tmp_path / "test.json"
+    script.write_text("[]", encoding="utf-8")
+    block = {"runners": ["file-runner"], "scripts": [str(script)], "executor_path": executor_path}
+    assert parallel_run({"parallel_run": block}) is False
+    mock_popen.assert_not_called()
 
 
 @patch("test_pioneer.executor.run.runner_process.subprocess.Popen")

@@ -63,13 +63,17 @@ def _build_runner_command_dict(
     return runner_command_dict
 
 
-def _resolve_executor_path(executor_path: Optional[str]) -> Optional[str]:
-    """Pick a usable Python executor."""
-    if not executor_path:
-        executor_path = sys.executable
-    if executor_path == "py.exe" or executor_path is None:
-        executor_path = shutil.which("python3") or shutil.which("python")
-    return executor_path
+def _resolve_executor_path(executor_path: object, enable_logging: bool) -> Optional[str]:
+    """Pick a usable Python executor, or None (logged) when there is none."""
+    if executor_path is not None and not isinstance(executor_path, str):
+        _log_error(enable_logging, f"The 'executor_path' parameter must be str, got: {executor_path}")
+        return None
+    resolved: Optional[str] = executor_path or sys.executable
+    if resolved == "py.exe" or not resolved:
+        resolved = shutil.which("python3") or shutil.which("python")
+    if not resolved:
+        _log_error(enable_logging, "No Python executable was found to start the runners with")
+    return resolved or None
 
 
 def _requests(parallel_run_dict: dict, runner_list: List[str], script_path_list: List[str]) -> List[RunnerRequest]:
@@ -179,7 +183,9 @@ def parallel_run(step: dict, enable_logging: bool = False) -> bool:
     if runner_command_dict is None:
         return False
 
-    executor_path = _resolve_executor_path(executor_path)
+    executor_path = _resolve_executor_path(executor_path, enable_logging)
+    if executor_path is None:
+        return False
 
     children = _start_processes(
         _requests(step["parallel_run"], runner_list, script_path_list),
