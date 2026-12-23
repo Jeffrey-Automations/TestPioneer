@@ -151,7 +151,7 @@ A runner that does not read the variables yet is still covered:
   and the start and end times are recorded.
 - **In-process calls** (``run``, ``run_folder``): what the runner prints is copied to the same two
   files, the variables are set for the length of the call, and the timing and any exception are
-  recorded.
+  recorded. With ``isolated: true`` or a time limit these steps start a sub-process too.
 
 Results
 -------
@@ -249,7 +249,8 @@ the tests. It prints one line, for example::
    A runner started as a sub-process exits with a non-zero status when an action of its script
    fails, so ``parallel_run`` notices it without a report. A ``run`` or ``run_folder`` step calls
    the runner inside the TestPioneer process, where there is no exit status: there a failed action
-   is found in the runner's own report, so have the script write one. See :doc:`reports`.
+   is found in the runner's own report, so have the script write one (:doc:`reports`), or run the
+   step as a sub-process with ``isolated: true`` (:doc:`step-types`).
 
 Compatibility
 -------------

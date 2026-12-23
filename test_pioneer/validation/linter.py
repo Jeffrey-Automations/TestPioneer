@@ -22,6 +22,7 @@ from test_pioneer.schema.spec import (
     STEP_FIELDS,
     STEP_KEYS,
     TOP_LEVEL_KEYS,
+    WAIT_FOR_FIELDS,
     ActionSpec,
 )
 from test_pioneer.utils.package.check import is_installed
@@ -85,6 +86,7 @@ class _Linter:  # pylint: disable=too-few-public-methods  # one entry point over
             "run": self._lint_run,
             "run_folder": self._lint_run_folder,
             "parallel_run": self._lint_parallel_run,
+            "wait_for": self._lint_wait_for,
             "open_program": self._lint_open_program,
             "close_program": self._lint_close_program,
             "download_file": self._note_download,
@@ -211,6 +213,28 @@ class _Linter:  # pylint: disable=too-few-public-methods  # one entry point over
                         "each script has its own list of patterns", step.at("parallel_run", "artifacts"), on_key=True)
         for index, patterns in enumerate(artifacts):
             self._check_patterns(patterns, step.at("parallel_run", "artifacts", index))
+
+    def _lint_wait_for(self, step: _Step) -> None:
+        block = step.data.get("wait_for")
+        if not isinstance(block, dict):
+            return
+        path = step.at("wait_for")
+        known = [key for target, companions in WAIT_FOR_FIELDS.items() for key in (target, *companions)]
+        self._unknown_keys(block, known, path)
+        targets = [target for target in WAIT_FOR_FIELDS if target in block]
+        if len(targets) != 1:
+            self._error("wait-for-target",
+                        f"'wait_for' needs exactly one of {', '.join(WAIT_FOR_FIELDS)}, got {len(targets)}",
+                        path, on_key=True)
+            return
+        url = block.get("url")
+        if isinstance(url, str) and url and not url.startswith(("http://", "https://")):
+            self._error("wait-for-target", "'url' must start with http:// or https://", path + ("url",))
+        for target, companions in WAIT_FOR_FIELDS.items():
+            for key in companions:
+                if key in block and target != targets[0]:
+                    self._warning("unused-field", f"'{key}' has no effect without '{target}'", path + (key,),
+                                  on_key=True)
 
     def _lint_open_program(self, step: _Step) -> None:
         name = step.text("name")

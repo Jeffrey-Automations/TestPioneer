@@ -3,7 +3,7 @@
   "$id": "https://raw.githubusercontent.com/Integration-Automation/TestPioneer/main/schema/testpioneer.schema.json",
   "title": "TestPioneer workflow",
   "description": "A YAML workflow executed by test_pioneer.",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "object",
   "required": [
     "jobs"
@@ -48,6 +48,11 @@
       },
       "description": "Formats of the consolidated report. Defaults to json, html; an empty list writes no report."
     },
+    "timeout": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Seconds the whole workflow may take. What is running then is stopped and the steps after it do not run, except those with always_run."
+    },
     "jobs": {
       "type": "object",
       "description": "Container of the steps list.",
@@ -61,7 +66,7 @@
           "items": {
             "$ref": "#/$defs/step"
           },
-          "description": "Steps, run in order. A failed step stops the ones after it."
+          "description": "Steps, run in order. A failed step stops the ones after it, unless it has continue_on_error or they have always_run."
         }
       }
     }
@@ -109,6 +114,9 @@
           "type": "string",
           "description": "URL of the file to download.",
           "minLength": 1
+        },
+        "wait_for": {
+          "$ref": "#/$defs/wait_for"
         },
         "wait": {
           "type": "integer",
@@ -176,6 +184,23 @@
             "minLength": 1
           },
           "description": "Files or folders the runner writes, relative to the working directory. They are copied into its artifact directory, where its report is read."
+        },
+        "timeout": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Seconds the step may take. A runner that is still running then is stopped."
+        },
+        "isolated": {
+          "type": "boolean",
+          "description": "Run the runner as a sub-process, so that its exit status counts. A step with a timeout always does."
+        },
+        "continue_on_error": {
+          "type": "boolean",
+          "description": "Go on with the next step when this one fails. The run still fails."
+        },
+        "always_run": {
+          "type": "boolean",
+          "description": "Run this step also after an earlier one stopped the run or the workflow timed out."
         }
       }
     },
@@ -219,6 +244,37 @@
             "description": "Files or folders written by the runner at this position."
           },
           "description": "What each runner writes, one list of patterns per script. Same length as scripts."
+        }
+      }
+    },
+    "wait_for": {
+      "type": "object",
+      "description": "What to wait for: exactly one of url, port and file. Gives up after timeout, 60 by default.",
+      "properties": {
+        "url": {
+          "type": "string",
+          "minLength": 1,
+          "description": "http or https URL that must answer with a status below 400."
+        },
+        "status": {
+          "type": "integer",
+          "minimum": 100,
+          "description": "The one status that url must answer with instead."
+        },
+        "port": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "TCP port that must accept a connection."
+        },
+        "host": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Host of port. Defaults to 127.0.0.1."
+        },
+        "file": {
+          "type": "string",
+          "minLength": 1,
+          "description": "File or folder that must exist, relative to the working directory."
         }
       }
     }

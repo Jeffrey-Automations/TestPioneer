@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 
 from test_pioneer.artifacts.session import in_process_runner
+from test_pioneer.executor.run.isolated_run import run_isolated, runs_isolated
 from test_pioneer.executor.run.utils import select_with_runner
 from test_pioneer.logging.loggin_instance import step_log_check, test_pioneer_logger
 
@@ -21,6 +22,9 @@ def run(step: dict, enable_logging: bool = False) -> bool:
         bool: True if success, False otherwise.
               成功回傳 True，失敗回傳 False。
     """
+
+    if runs_isolated(step):
+        return run_isolated(step, "run", enable_logging)
 
     # Select runner with validation
     # 選擇 runner 並檢查是否有效

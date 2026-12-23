@@ -18,6 +18,7 @@
 - **执行产物** - 每次执行都有一个 ID；失败的 Runner 其输出、退出码与文件都会保留
 - **单一报告** - 所有 Runner 的结果合并成一份 JSON 与 HTML 报告，并可选择输出 JUnit XML
 - **视频录制** - 内置测试过程录像功能，方便调试
+- **流程控制** - 可为单个步骤或整个流程设置时限、等待服务就绪，并让指定步骤在失败后仍会执行
 - **进程管理** - 启动/终止外部程序，支持 stdout/stderr 重定向
 - **跨平台** - 支持 Windows、macOS 及 Linux（Python 3.11+）
 
@@ -115,7 +116,9 @@ jobs:
       redirect_stderr: "site_err.log"
 
     - name: wait_for_site
-      wait: 3
+      wait_for:
+        url: http://127.0.0.1:8765/site/index.html
+      timeout: 30
 
     - name: api_smoke
       run: tests/api_smoke.json
@@ -128,9 +131,10 @@ jobs:
 
     - name: stop_site
       close_program: start_site
+      always_run: true
 ```
 
-步骤按顺序执行。`run` 用一个 Runner 执行一个脚本；`parallel_run` 为每个脚本各启动一个进程，并等待全部结束。以相对名称写出的报告会放进该次执行的产物目录，TestPioneer 由此读取；若 Runner 把文件写在别处，请在步骤加上 `artifacts: ["path/to/file"]`。所有路径都相对于你启动 TestPioneer 的目录。
+步骤按顺序执行。`run` 用一个 Runner 执行一个脚本；`wait_for` 等到网站有响应为止；`parallel_run` 为每个脚本各启动一个进程，并等待全部结束。步骤失败会停止执行，但设了 `always_run` 的步骤仍会执行，所以网站一定会被关闭。以相对名称写出的报告会放进该次执行的产物目录，TestPioneer 由此读取；若 Runner 把文件写在别处，请在步骤加上 `artifacts: ["path/to/file"]`。所有路径都相对于你启动 TestPioneer 的目录。
 
 ### 4. 验证
 
@@ -145,7 +149,7 @@ Checked 1 file(s): 0 error(s), 0 warning(s)
 不会执行任何步骤。命令会检查 YAML 语法、流程 JSON Schema 与 lint 规则，并为每个问题标出行号与列号，例如：
 
 ```text
-tests/test.yaml:14:13: error: jobs.steps[2].with: 'api-runer' is not one of: gui-runner, web-runner, api-runner, load-runner, file-runner. Did you mean 'api-runner'? [schema-enum]
+tests/test.yaml:16:13: error: jobs.steps[2].with: 'api-runer' is not one of: gui-runner, web-runner, api-runner, load-runner, file-runner. Did you mean 'api-runner'? [schema-enum]
 ```
 
 只要有错误，命令就以状态码 1 结束。`--strict` 会让警告也视为失败，`--format json` 则输出给工具使用的结构化诊断。`python -m test_pioneer schema` 会打印 JSON Schema，同一份内容也发布于 [`schema/testpioneer.schema.json`](../schema/testpioneer.schema.json)。
@@ -271,19 +275,21 @@ create_template_dir()
 | `keep_artifacts` | `on_failure` (default), `always` or `never` |
 | `report_path` | Directory of the consolidated report (default `report`) |
 | `report_formats` | Any of `json`, `html`, `junit` (default `json`, `html`); an empty list writes no report |
+| `timeout` | Seconds the whole workflow may take (no limit by default) |
 
 ### 步骤类型
 
-每个步骤都有 `name` 和一个动作键。
+每个步骤都有 `name` 和一个动作键。每个步骤也都能设置 `continue_on_error: true`（失败时继续往下执行）与 `always_run: true`（先前的步骤失败或流程超时后仍会执行）。
 
 | 动作键 | 其他键 | 作用 |
 |------------|------------|--------------|
-| `run` | `with` (required), `artifacts` | Runs one JSON action file with one runner |
-| `run_folder` | `with` (required), `artifacts` | Runs every `*.json` file of a folder, in name order |
-| `parallel_run` | `runners`, `scripts`, `executor_path`, `artifacts` | Starts one process per script, one runner per script, and waits for all of them |
+| `run` | `with` (required), `artifacts`, `timeout`, `isolated` | Runs one JSON action file with one runner |
+| `run_folder` | `with` (required), `artifacts`, `timeout`, `isolated` | Runs every `*.json` file of a folder, in name order |
+| `parallel_run` | `runners`, `scripts`, `executor_path`, `artifacts`; `timeout` beside it | Starts one process per script, one runner per script, and waits for all of them |
 | `open_url` | `url_open_method` (`open`, `open_new`, `open_new_tab`) | Opens a URL in the default browser |
 | `download_file` | `file_path` (required) | Downloads a file |
 | `wait` | | Waits the given number of seconds |
+| `wait_for` | `url` (with `status`), `port` (with `host`) or `file`; `timeout` beside it | Waits until it is ready, 60 seconds at most by default |
 | `open_program` | `redirect_stdout`, `redirect_stderr` | Starts a program or command line |
 | `close_program` | | Closes the program started by the named `open_program` step |
 | `unzip_zipfile` | `zip_file_path` (required), `password`, `extract_path` | Extracts a zip archive |

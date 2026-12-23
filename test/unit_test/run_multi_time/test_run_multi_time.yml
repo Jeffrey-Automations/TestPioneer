@@ -6,7 +6,9 @@ jobs:
           redirect_stdout: "test_std.txt"
           redirect_stderr: "test_err.txt"
         - name: wait_for_site
-          wait: 3
+          wait_for:
+            url: http://127.0.0.1:8765/index.html
+          timeout: 30
         - name: run_api_script
           run: test/unit_test/run_multi_time/test/api_test.json
           with: api-runner
@@ -18,5 +20,7 @@ jobs:
         - name: run_file_script
           run: test/unit_test/run_multi_time/test/file_test.json
           with: file-runner
+          isolated: true
         - name: stop_site
           close_program: start_site
+          always_run: true

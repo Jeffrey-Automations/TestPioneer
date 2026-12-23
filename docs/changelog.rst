@@ -4,6 +4,12 @@ Changelog
 Unreleased
 ----------
 
+- Time limits: ``timeout`` for a step and for the whole workflow (:doc:`step-types`)
+- ``wait_for`` waits until a URL, a port or a file is ready
+- ``continue_on_error`` and ``always_run`` decide what a failed step does to the ones after it
+- ``isolated: true`` runs the runner of a ``run`` or ``run_folder`` step as a sub-process, so its
+  exit status counts
+- The workflow schema is version 1.1.0
 - A program started by ``open_program`` no longer hangs once it has printed more than a pipe holds
 - ``python -m test_pioneer run`` closes the programs its workflow left open
   (``RunOptions(close_programs=True)`` in Python)

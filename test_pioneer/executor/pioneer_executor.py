@@ -1,5 +1,5 @@
 import time
-from functools import partial
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Optional, Tuple
 
@@ -12,8 +12,10 @@ from test_pioneer.executor.program.external_program import close_program, open_p
 from test_pioneer.executor.run.executor_run import run
 from test_pioneer.executor.run.executor_run_folder import run_folder
 from test_pioneer.executor.run.parallel_run import parallel_run
+from test_pioneer.executor.step_flow import StepFlow, check_flow_settings
 from test_pioneer.executor.test_recorder.logger import set_logger
 from test_pioneer.executor.time.wait import blocked_wait
+from test_pioneer.executor.time.wait_for import wait_until_ready
 from test_pioneer.logging.loggin_instance import step_log_check, test_pioneer_logger
 from test_pioneer.models.result import RunResult
 from test_pioneer.process.process_manager import process_manager_instance
@@ -28,6 +30,7 @@ _STEP_HANDLERS = {
         step=step, enable_logging=enable_logging, mode="run_folder"),
     "open_url": lambda step, name, enable_logging: open_url(step=step, enable_logging=enable_logging),
     "download_file": lambda step, name, enable_logging: download_single_file(step=step, enable_logging=enable_logging),
+    "wait_for": lambda step, name, enable_logging: wait_until_ready(step=step, enable_logging=enable_logging),
     "wait": lambda step, name, enable_logging: blocked_wait(step=step, enable_logging=enable_logging),
     "open_program": lambda step, name, enable_logging: open_program(
         step=step, name=name, enable_logging=enable_logging),
@@ -105,25 +108,12 @@ def _extract_steps(yaml_data: dict) -> list:
     return steps
 
 
-def _dispatch_step(step: dict, name: Optional[str], enable_logging: bool) -> bool:
+def _dispatch_step(step: Mapping[str, object], name: object, enable_logging: bool) -> bool:
     """Run the first matching handler for a step. Returns False to stop execution."""
     for step_type, handler in _STEP_HANDLERS.items():
         if step_type in step:
             return bool(handler(step, name, enable_logging))
     return True
-
-
-def _run_steps(steps: list, enable_logging: bool, session: RunSession) -> None:
-    """Run the steps in order; the first one that fails stops the rest, which are recorded as cancelled."""
-    remaining = list(steps)
-    try:
-        while remaining:
-            step = remaining.pop(0)
-            dispatch = partial(_dispatch_step, step, step.get("name"), enable_logging)
-            if not session.run_step(step, dispatch):
-                return
-    finally:
-        session.cancel(remaining)
 
 
 def _run_workflow(yaml_data: dict, enable_logging: bool, session: RunSession) -> None:
@@ -132,7 +122,8 @@ def _run_workflow(yaml_data: dict, enable_logging: bool, session: RunSession) ->
         if not _validate_steps(steps, enable_logging):
             session.fail()
             return
-        _run_steps(steps, enable_logging, session)
+        check_flow_settings(steps)
+        StepFlow(session, lambda step: _dispatch_step(step, step.get("name"), enable_logging)).run(steps)
     except Exception as error:
         step_log_check(
             enable_logging=enable_logging, logger=test_pioneer_logger, level="error",

@@ -11,6 +11,7 @@ Features
 - **Run artifacts** -- Every run has an ID; the output, exit code and files of each runner that fails are kept
 - **One report** -- The results of every runner are merged into a single JSON and HTML report, with optional JUnit XML
 - **Video recording** -- Built-in test session recording for debugging (requires GUI extras)
+- **Flow control** -- Time limits for a step or the whole workflow, waiting until a service is ready, and steps that run even after a failure
 - **Process management** -- Launch/terminate external programs with stdout/stderr redirection
 - **Cross-platform** -- Windows, macOS, and Linux (Python 3.11+)
 
@@ -118,7 +119,9 @@ looks like.
          redirect_stderr: "site_err.log"
 
        - name: wait_for_site
-         wait: 3
+         wait_for:
+           url: http://127.0.0.1:8765/site/index.html
+         timeout: 30
 
        - name: api_smoke
          run: tests/api_smoke.json
@@ -131,9 +134,11 @@ looks like.
 
        - name: stop_site
          close_program: start_site
+         always_run: true
 
-Steps run in order. ``run`` executes one script with one runner; ``parallel_run`` starts one
-process per script and waits for all of them. A report with a relative name goes into the run's
+Steps run in order. ``run`` executes one script with one runner; ``wait_for`` waits until the site
+answers, and ``parallel_run`` starts one process per script and waits for all of them. A failed step
+stops the run, but ``always_run`` steps still run, so the site is always closed. A report with a relative name goes into the run's
 artifact directory, where TestPioneer reads it; for a file that a runner writes somewhere else, add
 ``artifacts: ["path/to/file"]`` to the step. Every path is relative to the directory you start
 TestPioneer in. :doc:`yaml-configuration` and :doc:`step-types` describe every key.
@@ -154,7 +159,7 @@ and each problem is reported with its line and column, for example:
 
 .. code-block:: text
 
-   tests/test.yaml:14:13: error: jobs.steps[2].with: 'api-runer' is not one of: gui-runner, web-runner, api-runner, load-runner, file-runner. Did you mean 'api-runner'? [schema-enum]
+   tests/test.yaml:16:13: error: jobs.steps[2].with: 'api-runer' is not one of: gui-runner, web-runner, api-runner, load-runner, file-runner. Did you mean 'api-runner'? [schema-enum]
 
 The command exits with status 1 on an error. See :doc:`validation`.
 

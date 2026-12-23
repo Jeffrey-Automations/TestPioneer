@@ -11,8 +11,8 @@ lists named `jobs.steps`, and each step does one of two things:
 
 - run JSON action files through a sibling runner: WebRunner, APITestka, LoadDensity, or AutoControl
   for GUI tests;
-- perform a utility action: download or unzip a file, open a URL, start or stop a program, wait, or
-  run scripts in parallel.
+- perform a utility action: download or unzip a file, open a URL, start or stop a program, wait
+  for a time or until something is ready, or run scripts in parallel.
 
 File logging and screen recording are optional. A workflow can also be checked without executing
 it: against a versioned JSON Schema and a set of lint rules, with diagnostics located by line and
@@ -34,11 +34,12 @@ that result, and one consolidated report (JSON, HTML, optional JUnit XML) is wri
 | `test_pioneer/artifacts/` | `context.py`: the two environment variable names, the keep policies, run ID creation and checking. `store.py`: `ArtifactStore`, the directory tree of one run (runner directories, execution log, manifest, removal). `capture.py`: copies in-process output and sub-process logs without threads. `collect.py`: copies the files a step declares with `artifacts:` into its runner directory. `session.py`: `RunSession`, `RunOptions`, `current_session`, `in_process_runner` |
 | `test_pioneer/report/` | `readers.py`: `ReportReader` and `RecordPairReader`, which turn a runner's `*_success.json` / `*_failure.json` pair into `CaseResult`s. `repeats.py`: `in_process_records`, which drops from an in-process report the records an earlier call of the same runner already reported. `formats.py`: format names, default location and file names. `html_report.py`, `junit_report.py`: renderers. `service.py`: `write_reports` |
 | `test_pioneer/executor/pioneer_executor.py` | `execute_yaml`: loads YAML (`yaml.safe_load`), opens a `RunSession`, dispatches each step through `_STEP_HANDLERS` and returns the `RunResult` |
-| `test_pioneer/executor/run/` | `executor_run.run` (one JSON file), `executor_run_folder.run_folder` (every `*.json` in a folder), `parallel_run.parallel_run` (subprocesses), `runner_process.py` (one runner sub-process: its environment, log files and exit code), `utils.select_with_runner` (maps `with:` tags to runners), `process_manager.py` (tracks parallel subprocesses) |
+| `test_pioneer/executor/step_flow.py` | `StepFlow`: which steps run after a failure or a timeout (`continue_on_error`, `always_run`), and when an exception of a step is raised. `check_flow_settings` refuses unusable values before anything runs |
+| `test_pioneer/executor/run/` | `executor_run.run` (one JSON file), `executor_run_folder.run_folder` (every `*.json` in a folder), `parallel_run.parallel_run` (subprocesses), `isolated_run.run_isolated` (`run` and `run_folder` as sub-processes: a step with a time limit or `isolated: true`), `runner_process.py` (one runner sub-process: its environment, log files and exit code; `wait_for_processes`, which also enforces a deadline), `utils.select_with_runner` (maps `with:` tags to runners), `process_manager.py` (tracks parallel subprocesses) |
 | `test_pioneer/executor/file/file_processing.py` | `download_file` and `unzip_zipfile` steps, delegated to `automation_file` |
 | `test_pioneer/executor/browser/url.py` | `open_url` step (`webbrowser`) |
 | `test_pioneer/executor/program/external_program.py` | `open_program` / `close_program` steps, with optional stdout/stderr redirect |
-| `test_pioneer/executor/time/wait.py` | `wait` step (`blocked_wait`) |
+| `test_pioneer/executor/time/` | `wait.py`: `wait` step (`blocked_wait`). `wait_for.py`: `wait_for` step (`wait_until_ready`: URL, port or file). `deadline.py`: `Deadline`, used for the time limits of steps and of the workflow |
 | `test_pioneer/executor/test_recorder/` | `logger.set_logger` (`pioneer_log` file handler); `video_recoder.set_recorder` (screen recording through `je_auto_control.RecordingThread`) |
 | `test_pioneer/process/` | `ExecuteProcess` (one program and its redirect files), `kill_process_tree` (psutil) and `process_manager_instance` (named programs and the set of used step names) |
 | `test_pioneer/project/` | `create_template_dir` scaffolding (default parent `.TestPioneer`): a workflow that runs as it is and the script it runs, from `template/template.py` |
@@ -75,13 +76,16 @@ that result, and one consolidated report (JSON, HTML, optional JUnit XML) is wri
 - **YAML contract**:
   - optional top-level keys `pioneer_log` (log file path), `recording_path` (needs `je_auto_control`),
     `artifacts_path` (default `artifacts`), `keep_artifacts` (`on_failure`, `always`, `never`),
-    `report_path` (default `report`) and `report_formats` (list of `json`, `html`, `junit`);
+    `report_path` (default `report`), `report_formats` (list of `json`, `html`, `junit`) and
+    `timeout` (seconds for the whole workflow);
   - required `jobs.steps`, a list where each step has a unique `name` and one of `run`, `run_folder`,
-    `open_url`, `download_file` (+ `file_path`), `wait`, `open_program`, `close_program`,
+    `open_url`, `download_file` (+ `file_path`), `wait`, `wait_for`, `open_program`, `close_program`,
     `unzip_zipfile` or `parallel_run` (`runners`, `scripts`, optional `executor_path`);
   - `run` and `run_folder` need `with:` set to `web-runner`, `api-runner`, `load-runner`, `file-runner` or `gui-runner`;
   - `run` and `run_folder` take an optional `artifacts` list of file patterns, and `parallel_run`
     one such list per script;
+  - `timeout` (seconds) on `run`, `run_folder`, `parallel_run` and `wait_for`; `isolated` on `run` and
+    `run_folder`; `continue_on_error` and `always_run` on every step;
   - the same contract is published as a JSON Schema, `schema/testpioneer.schema.json`.
 - **PyPI packages**: `test_pioneer` (stable) and `test_pioneer_dev` (dev channel), both published by CI.
   - Stable: a push to `main` runs `publish.yml`, which bumps `pyproject.toml`, tags and uploads.
@@ -106,8 +110,10 @@ python -m test_pioneer -e file.yml → execute_yaml → _load_yaml (yaml.safe_lo
   → set_logger (pioneer_log) → RunSession (run ID, keep policy, artifact directory)
   → _setup_recorder (recording_path, only if je_auto_control is installed)
   → with session: _extract_steps (jobs.steps) → _validate_steps (name present and unique)
-    → _run_steps → session.run_step → _dispatch_step (first matching key in _STEP_HANDLERS)
-    → handler(step) -> bool → a False result stops the remaining steps (recorded as cancelled)
+    → check_flow_settings → StepFlow.run → session.run_step → _dispatch_step (first matching key
+    in _STEP_HANDLERS) → handler(step) -> bool
+    → a False result, an exception or the workflow's deadline stops the steps that have no
+      always_run (recorded as cancelled); an exception is raised after the last step
   → session ends: statuses combined, keep policy applied, manifest written
   → recorder stopped in finally → RunResult returned
 ```
@@ -152,7 +158,17 @@ python -m test_pioneer validate file.yml → lint_yaml → load_yaml (yaml.SafeL
 `execute_yaml` does not call the validator: a workflow runs exactly as it did before, whether or
 not it would pass `validate`.
 
-**`run` step (in-process)**
+**`run` and `run_folder` with a deadline or `isolated: true` (subprocess)**
+
+```
+runs_isolated: `isolated`, or step_deadline(step) = the earlier of the step's timeout and the
+  workflow's (the latter not for an always_run step)
+  → find_runner(with).command → start_runner_process per script, one after another
+  → wait_for_processes(deadline) → on time-out the process tree is killed, the runner is an error
+    and the step returns False
+```
+
+**Any other `run` step (in-process)**
 
 ```
 select_with_runner → _build_runner_dict (sets LOCUST_SKIP_MONKEY_PATCH=1, then imports
@@ -169,8 +185,9 @@ _BASE_RUNNER_COMMANDS (+ gui-runner → je_auto_control) → for each (runner, s
   RUNNERS[runner].command(python, script) = [python, "-m", <package>, "--execute_file", <script>]
   → start_runner_process: Popen with the two variables added to the environment and
     stdout / stderr written to the runner directory → process_manager
-  → wait loop (0.1 s): copy new log bytes to the console, record each exit code
-    (0 → passed, otherwise failed); an interrupted wait terminates what is still running
+  → wait_for_processes (0.1 s): copy new log bytes to the console, record each exit code
+    (0 → passed, otherwise failed); a passed deadline or an interruption kills what is still
+    running, with everything it started
 ```
 
 A runner that fails does not stop the steps after the `parallel_run` step, as before; it makes

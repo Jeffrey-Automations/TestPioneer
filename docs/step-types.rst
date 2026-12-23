@@ -2,7 +2,8 @@ Step Types
 ==========
 
 Each step in the YAML workflow is identified by its action key. Below is a detailed
-reference of all available step types.
+reference of all available step types, followed by the settings that decide whether a step runs
+and how long it may take.
 
 run
 ---
@@ -33,6 +34,12 @@ Execute a single JSON test script using a specified runner.
      - Files or folders the runner writes, as patterns relative to the working directory. They
        are copied into the runner's artifact directory, where its report is read. See
        :doc:`reports`.
+   * - ``timeout``
+     - No
+     - Seconds the step may take. See `Time Limits`_.
+   * - ``isolated``
+     - No
+     - ``true`` runs the runner as a sub-process. See `Isolated Runners`_.
 
 run_folder
 ----------
@@ -63,6 +70,12 @@ Execute all JSON files inside a specified folder using a single runner.
      - Files or folders the runner writes, as patterns relative to the working directory. They
        are copied into the runner's artifact directory, where its report is read. See
        :doc:`reports`.
+   * - ``timeout``
+     - No
+     - Seconds the step may take. See `Time Limits`_.
+   * - ``isolated``
+     - No
+     - ``true`` runs the runner as a sub-process. See `Isolated Runners`_.
 
 parallel_run
 ------------
@@ -99,6 +112,9 @@ separate sub-processes and monitored until all complete.
      - What each runner writes: one list of patterns per script, in the same order as
        ``scripts``. See :doc:`reports`.
 
+``timeout``, beside ``parallel_run`` rather than inside it, limits how long all of them may take
+together. See `Time Limits`_.
+
 Each runner's exit code and output are recorded in the run result (:doc:`artifacts`). A runner
 that fails makes the step and the run ``failed``, but does not stop the steps after it.
 
@@ -122,6 +138,58 @@ Pause execution for a specified number of seconds.
    * - ``wait``
      - Yes
      - Number of seconds to wait (integer).
+
+To wait for something to be ready, use ``wait_for``: it goes on as soon as it can and says what
+was missing when it cannot.
+
+wait_for
+--------
+
+Wait until a URL answers, a port accepts connections or a file exists.
+
+.. code-block:: yaml
+
+   - name: server_is_up
+     wait_for:
+       url: http://127.0.0.1:8080/health
+     timeout: 30
+
+   - name: database_is_up
+     wait_for:
+       port: 5432
+       host: 127.0.0.1
+
+   - name: build_is_done
+     wait_for:
+       file: build/app.zip
+
+.. list-table::
+   :header-rows: 1
+   :widths: 20 15 65
+
+   * - Parameter
+     - Required
+     - Description
+   * - ``url``
+     - One of the three
+     - An ``http`` or ``https`` URL. It is ready when it answers with a status below 400; a
+       redirect is an answer and is not followed. The connection is direct, without a proxy, and
+       the certificate of an ``https`` URL is verified.
+   * - ``status``
+     - No
+     - With ``url``: the one status it must answer with instead.
+   * - ``port``
+     - One of the three
+     - A TCP port that must accept a connection.
+   * - ``host``
+     - No
+     - With ``port``: the machine it is on. Defaults to ``127.0.0.1``.
+   * - ``file``
+     - One of the three
+     - A file or folder that must exist, relative to the working directory.
+   * - ``timeout``
+     - No
+     - Beside ``wait_for``: seconds until the step gives up and fails. Defaults to 60.
 
 open_url
 --------
@@ -267,3 +335,94 @@ Extract a zip archive.
    * - ``password``
      - No
      - Password for encrypted zip files.
+
+Failed Steps
+------------
+
+A step that fails stops the run: the steps after it are recorded as ``cancelled``. Two settings,
+which every step type takes, change that:
+
+.. code-block:: yaml
+
+   jobs:
+     steps:
+       - name: start_server
+         open_program: ./server.exe
+
+       - name: optional_data
+         download_file: https://example.com/data.zip
+         file_path: data.zip
+         continue_on_error: true
+
+       - name: api_test
+         run: tests/api_test.json
+         with: api-runner
+
+       - name: stop_server
+         close_program: start_server
+         always_run: true
+
+.. list-table::
+   :header-rows: 1
+   :widths: 25 75
+
+   * - Setting
+     - Effect when ``true``
+   * - ``continue_on_error``
+     - The steps after this one run although it failed.
+   * - ``always_run``
+     - This step runs although an earlier step stopped the run, or the workflow timed out. Use it
+       for steps that clean up.
+
+Neither changes the result: a step that failed still fails the run and the exit status of
+``python -m test_pioneer run``. An exception, for example from a program that does not exist, is
+raised once the ``always_run`` steps are done; with ``continue_on_error`` it is only recorded.
+
+A *test* that fails is different from a *step* that fails. A runner that ran to its end and
+reported failed tests makes the run ``failed``, but the steps after it run.
+
+Time Limits
+-----------
+
+``timeout`` is a whole number of seconds. On a ``run``, ``run_folder``, ``parallel_run`` or
+``wait_for`` step it limits that step; at the top level of the workflow it limits all of them
+together:
+
+.. code-block:: yaml
+
+   timeout: 1800
+   jobs:
+     steps:
+       - name: api_test
+         run: tests/api_test.json
+         with: api-runner
+         timeout: 120
+
+- A runner that is still running when the time is up is stopped, with everything it started, and is
+  recorded as an ``error``. What it wrote until then is kept.
+- A ``run``, ``run_folder`` or ``wait_for`` step that timed out has failed, so it stops the run. A
+  ``parallel_run`` step does not, as with any other failure of its runners.
+- When the workflow's time is up, the step in progress is stopped and the ones after it do not
+  run, except those with ``always_run``. The workflow's limit does not apply to those; give one that
+  could hang a ``timeout`` of its own.
+- ``open_url``, ``download_file`` and ``unzip_zipfile`` cannot be interrupted. The workflow's limit is
+  checked when they are done.
+
+Isolated Runners
+----------------
+
+A ``run`` or ``run_folder`` step normally calls its runner inside the TestPioneer process. Such a
+call cannot be stopped, and it has no exit status, so a failed action is only noticed through the
+runner's report. With ``isolated: true`` the runner is a sub-process, as in ``parallel_run``:
+
+.. code-block:: yaml
+
+   - name: prepare_files
+     run: tests/prepare_files.json
+     with: file-runner
+     isolated: true
+
+A failed action then fails the step without a report, which matters most for ``file-runner``: it
+writes none. The scripts of a ``run_folder`` step run one after another, each as a runner execution
+of its own. A step with a time limit, its own or the workflow's, always runs this way. Starting a
+process for each script takes longer than calling the runner.

@@ -1,13 +1,16 @@
 """The ``parallel_run`` step: start one runner sub-process per script and wait for all of them."""
 import sys
 import shutil
-import time
 from pathlib import Path
 from typing import List, Optional, Tuple
 
-from test_pioneer.artifacts.session import current_session
-from test_pioneer.executor.run.process_manager import process_manager
-from test_pioneer.executor.run.runner_process import RunnerProcess, RunnerRequest, start_runner_process
+from test_pioneer.artifacts.session import current_session, step_deadline
+from test_pioneer.executor.run.runner_process import (
+    RunnerProcess,
+    RunnerRequest,
+    start_runner_process,
+    wait_for_processes,
+)
 from test_pioneer.logging.loggin_instance import step_log_check, test_pioneer_logger
 from test_pioneer.runner.adapter import ModuleRunner
 from test_pioneer.runner.registry import GUI_RUNNER, OPTIONAL_RUNNERS, RUNNER_PACKAGES, find_runner
@@ -96,12 +99,10 @@ def _start_single_process(
     adapter = find_runner(request.runner) or ModuleRunner(request.runner, runner_package)
     commands = adapter.command(executor_path, script_path)
     try:
-        child = start_runner_process(commands, request)
+        return start_runner_process(commands, request)
     except OSError as error:
         _log_error(enable_logging, f"Failed to start process for {script_path}: {error}")
         return None
-    process_manager.process_list.append(child.process)
-    return child
 
 
 def _reject(runner: str, script: str, message: str, enable_logging: bool) -> None:
@@ -137,26 +138,6 @@ def _start_processes(
     return children
 
 
-def _wait_for_processes(children: List[RunnerProcess]) -> None:
-    pending = list(children)
-    try:
-        while pending:
-            for child in pending:
-                child.pump()
-            finished = [child for child in pending if child.finished()]
-            for child in finished:
-                process_manager.remove_process(child.process)
-                child.close()
-            pending = [child for child in pending if child not in finished]
-            if pending:
-                time.sleep(0.1)
-    finally:
-        # Only non-empty when the wait was interrupted: do not leave runners behind.
-        for child in pending:
-            process_manager.remove_process(child.process)
-            child.cancel()
-
-
 def parallel_run(step: dict, enable_logging: bool = False) -> bool:
     """
     Run multiple scripts in parallel using different runners.
@@ -168,6 +149,8 @@ def parallel_run(step: dict, enable_logging: bool = False) -> bool:
                      - runners (list[str]): Runner types 執行器類型
                      - scripts (list[str]): Script paths 腳本路徑
                      - executor_path (str, optional): Python executor path Python 執行器路徑
+                     and optionally 'timeout', in seconds, for all of them together.
+                     以及可選的 'timeout'（秒），限制全部腳本的總時間。
         enable_logging (bool): Whether to enable logging. 是否啟用日誌紀錄
 
     Returns:
@@ -193,5 +176,7 @@ def parallel_run(step: dict, enable_logging: bool = False) -> bool:
         executor_path,
         enable_logging,
     )
-    _wait_for_processes(children)
+    # A runner that is stopped by the deadline is recorded as an error, which is the step's status
+    # too; like any other runner that fails, it does not stop the steps after this one.
+    wait_for_processes(children, step_deadline(step))
     return True

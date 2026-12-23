@@ -16,6 +16,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar, Token
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import overload
 
 from test_pioneer.artifacts.capture import tee_output
 from test_pioneer.artifacts.collect import as_patterns, collect_files
@@ -30,6 +31,7 @@ from test_pioneer.artifacts.context import (
     new_run_id,
 )
 from test_pioneer.artifacts.store import ArtifactStore, RunDirectoryExistsError
+from test_pioneer.executor.time.deadline import Deadline, earliest
 from test_pioneer.logging.loggin_instance import reset_step_log_sink, set_step_log_sink
 from test_pioneer.models.result import RunnerResult, RunResult, Status, StepResult, utc_now, worst_status
 from test_pioneer.process.process_manager import process_manager_instance
@@ -73,6 +75,7 @@ class _Settings:
     report_path: Path
     report_formats: tuple[str, ...]
     close_programs: bool
+    timeout: int | None
 
 
 @dataclass
@@ -115,13 +118,20 @@ def _report_formats(chosen: Sequence[str] | None, yaml_data: Mapping[str, object
     return tuple(str(item) for item in value)
 
 
+def checked_timeout(value: object, name: str) -> int | None:
+    """Return a timeout in seconds, or ``None`` when it is not set. ``name`` is used in the error."""
+    if value is None or (isinstance(value, int) and not isinstance(value, bool) and value > 0):
+        return value
+    raise YamlException(f"{name} must be a whole number of seconds, 1 or more, got: {value!r}")
+
+
 def _settings(options: RunOptions, yaml_data: Mapping[str, object]) -> _Settings:
     keep = _setting(options.keep_artifacts, yaml_data, "keep_artifacts", KEEP_ON_FAILURE)
     if keep not in KEEP_POLICIES:
         raise YamlException(f"keep_artifacts must be one of {', '.join(KEEP_POLICIES)}, got: {keep!r}")
     report_path = _setting(options.report_path, yaml_data, "report_path", DEFAULT_REPORT_PATH)
     return _Settings(keep, Path(report_path), _report_formats(options.report_formats, yaml_data),
-                     options.close_programs)
+                     options.close_programs, checked_timeout(yaml_data.get("timeout"), "timeout"))
 
 
 def _action_of(step: Mapping[str, object]) -> str:
@@ -141,8 +151,31 @@ def current_session() -> RunSession | None:
     return _CURRENT.get()
 
 
+@overload
+def step_deadline(step: Mapping[str, object]) -> Deadline | None: ...
+
+
+@overload
+def step_deadline(step: Mapping[str, object], default: int) -> Deadline: ...
+
+
+def step_deadline(step: Mapping[str, object], default: int | None = None) -> Deadline | None:
+    """Return when a step that starts now must end: after its ``timeout`` or with the workflow.
+
+    ``default`` is used for a step without a ``timeout``. The workflow's own limit does not apply
+    to a step with ``always_run``, which has to run after that limit has passed.
+    """
+    seconds = checked_timeout(step.get("timeout", default), "timeout")
+    own = Deadline.after(seconds, "the step") if seconds is not None else None
+    session = current_session()
+    return earliest(own, None if session is None or step.get("always_run") else session.deadline)
+
+
 class RunSession:
-    """Collects what happens between the start and the end of one ``execute_yaml`` call."""
+    """Collects what happens between the start and the end of one ``execute_yaml`` call.
+
+    ``deadline`` is when the workflow has used up its ``timeout``, if it has one.
+    """
 
     def __init__(self, yaml_data: Mapping[str, object], options: RunOptions | None = None,
                  workflow: str | None = None) -> None:
@@ -153,6 +186,7 @@ class RunSession:
         self.result = RunResult(run_id=run_id, workflow=workflow)
         self._store: ArtifactStore | None = ArtifactStore(Path(root), run_id)
         self._started = time.monotonic()
+        self.deadline: Deadline | None = None
         self._step: StepResult | None = None
         self._errors: list[str] = []
         self._programs_before = dict(process_manager_instance.process_dict)
@@ -162,6 +196,8 @@ class RunSession:
         self.result.started_at = utc_now()
         self._started = time.monotonic()
         self._open_store()
+        if self._settings.timeout is not None:
+            self.deadline = Deadline.after(self._settings.timeout, "the workflow")
         self._tokens = (_CURRENT.set(self), set_step_log_sink(self.log))
         self.log("info", f"Run {self.result.run_id} started: {self.result.workflow or 'inline YAML'}")
 

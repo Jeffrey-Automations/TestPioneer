@@ -107,7 +107,7 @@ A **warning** depends on the machine the check runs on, or is a leftover that th
      - A path, URL or name is an empty string.
    * - ``schema-minimum``
      - error
-     - ``wait`` is negative.
+     - ``wait`` is negative, or a ``timeout`` is less than 1.
    * - ``duplicate-step-name``
      - error
      - Two steps share a ``name``.
@@ -121,6 +121,10 @@ A **warning** depends on the machine the check runs on, or is a leftover that th
      - error
      - An action lacks a field it needs: ``with`` for ``run`` and ``run_folder``, ``file_path``
        for ``download_file``, ``zip_file_path`` for ``unzip_zipfile``.
+   * - ``wait-for-target``
+     - error
+     - ``wait_for`` has none or several of ``url``, ``port`` and ``file``, or its ``url`` is not an
+       ``http`` or ``https`` one.
    * - ``runners-scripts-mismatch``
      - error
      - ``runners`` and ``scripts`` of a ``parallel_run`` step have different lengths.
@@ -132,7 +136,8 @@ A **warning** depends on the machine the check runs on, or is a leftover that th
      - A key that TestPioneer does not read. The closest known key is suggested.
    * - ``unused-field``
      - warning
-     - A field that belongs to another action, for example ``with`` on a ``wait`` step.
+     - A field that belongs to another action, for example ``with`` on a ``wait`` step, or
+       ``status`` in a ``wait_for`` without ``url``.
    * - ``artifact-pattern``
      - warning
      - An ``artifacts`` pattern is absolute or contains ``..``; it would not be used.
@@ -156,7 +161,7 @@ JSON Output
 .. code-block:: json
 
    {
-     "schema_version": "1.0.0",
+     "schema_version": "1.1.0",
      "ok": false,
      "files": [
        {

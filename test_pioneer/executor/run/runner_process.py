@@ -1,4 +1,4 @@
-"""One runner sub-process of ``parallel_run`` and what is recorded about it.
+"""One runner sub-process and what is recorded about it, and the wait for one or several of them.
 
 Inside ``execute_yaml`` the process gets the artifact environment, writes its output to
 ``stdout.log`` and ``stderr.log`` in its artifact directory (still shown on the console), and its
@@ -10,6 +10,7 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+import time
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -19,21 +20,25 @@ import psutil
 
 from test_pioneer.artifacts.capture import STDERR_LOG, STDOUT_LOG, LogEcho, drop_if_empty
 from test_pioneer.artifacts.session import Invocation, RunSession, current_session
+from test_pioneer.executor.run.process_manager import process_manager
+from test_pioneer.executor.time.deadline import Deadline
 from test_pioneer.logging.loggin_instance import test_pioneer_logger
 from test_pioneer.models.result import Status
 from test_pioneer.process.execute_process import kill_process_tree
 
+_POLL_SECONDS = 0.1
+
 
 @dataclass(frozen=True)
 class RunnerRequest:
-    """One entry of a ``parallel_run`` step: a runner, its script, its position and its artifacts.
+    """A runner and its script, its position in a step that has several, and its artifacts.
 
     ``script`` and ``artifacts`` are kept as the workflow wrote them.
     """
 
     runner: str
     script: str
-    part: int
+    part: int | None
     artifacts: object = None
 
 
@@ -65,13 +70,6 @@ class RunnerProcess:
             drop_if_empty(echo.path)
         self.handles, self.echoes = [], []
 
-    def _kill(self) -> None:
-        """Stop the runner and whatever it started, such as a browser or its driver."""
-        try:
-            kill_process_tree(self.process.pid)
-        except (OSError, psutil.Error) as error:
-            test_pioneer_logger.debug("Failed to stop process %s: %s", self.process.pid, error)
-
     def close(self) -> None:
         """Record the exit code of a finished process: zero passed, anything else failed."""
         self._release()
@@ -83,12 +81,52 @@ class RunnerProcess:
         else:
             self.session.end(self.invocation, Status.FAILED, exit_code=code, message=f"exit code {code}")
 
-    def cancel(self) -> None:
-        """Stop a process that is still running because the wait was interrupted."""
-        self._kill()
+    def stop(self, status: Status, message: str) -> None:
+        """Stop a process that is still running, with whatever it started, and record why."""
+        try:
+            kill_process_tree(self.process.pid)
+        except (OSError, psutil.Error) as error:
+            test_pioneer_logger.debug("Failed to stop process %s: %s", self.process.pid, error)
         self._release()
         if self.session is not None and self.invocation is not None:
-            self.session.end(self.invocation, Status.CANCELLED, message="interrupted")
+            self.session.end(self.invocation, status, message=message)
+
+
+def _collect_finished(running: list[RunnerProcess]) -> list[RunnerProcess]:
+    """Close the processes that have ended and return the ones that have not."""
+    still_running = []
+    for child in running:
+        child.pump()
+        if child.finished():
+            process_manager.remove_process(child.process)
+            child.close()
+        else:
+            still_running.append(child)
+    return still_running
+
+
+def _stop_all(running: list[RunnerProcess], status: Status, message: str) -> None:
+    for child in running:
+        process_manager.remove_process(child.process)
+        child.stop(status, message)
+
+
+def wait_for_processes(children: Sequence[RunnerProcess], deadline: Deadline | None = None) -> bool:
+    """Wait until every process has ended. False when ``deadline`` passed first; the rest is stopped."""
+    running = list(children)
+    for child in running:
+        process_manager.add_process(child.process)
+    try:
+        while running := _collect_finished(running):
+            if deadline is not None and deadline.expired():
+                _stop_all(running, Status.ERROR, deadline.message)
+                return False
+            time.sleep(_POLL_SECONDS)
+    except BaseException:
+        # The wait was interrupted: do not leave runners behind.
+        _stop_all(running, Status.CANCELLED, "interrupted")
+        raise
+    return True
 
 
 def _open_logs(directory: Path | None) -> tuple[list[BinaryIO], list[LogEcho]]:

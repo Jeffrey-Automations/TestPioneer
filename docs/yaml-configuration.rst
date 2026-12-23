@@ -15,6 +15,7 @@ File Structure
    keep_artifacts: on_failure            # Optional: on_failure, always or never
    report_path: "report"                 # Optional: where the consolidated report is written
    report_formats: [json, html]          # Optional: json, html, junit; [] for no report
+   timeout: 1800                         # Optional: seconds the whole workflow may take
    jobs:
      steps:
        - name: step_name
@@ -51,6 +52,10 @@ Top-Level Keys
      - No
      - List out of ``json``, ``html`` and ``junit``. Defaults to ``[json, html]``; an empty list
        writes no report.
+   * - ``timeout``
+     - No
+     - Seconds the whole workflow may take. No limit by default. See :doc:`step-types`, "Time
+       Limits".
    * - ``jobs``
      - Yes
      - Container for the ``steps`` list.
@@ -70,7 +75,9 @@ key is present (``run``, ``wait``, ``open_url``, etc.).
          with: api-runner
 
        - name: wait_for_service
-         wait: 5
+         wait_for:
+           url: http://127.0.0.1:8080/health
+         timeout: 30
 
        - name: run_web_test
          run: tests/web_test.json
@@ -97,7 +104,8 @@ Rules
 - Duplicate step names cause execution to abort.
 - Steps are executed sequentially in the order they appear, except for
   ``parallel_run`` which launches sub-processes concurrently.
-- If any step fails, execution stops immediately.
+- If any step fails, the steps after it do not run, except those with ``always_run: true``. A step
+  with ``continue_on_error: true`` does not stop the ones after it. See :doc:`step-types`.
 
 These rules, the key names and the value types can be checked without executing the
 workflow: see :doc:`validation`.
@@ -117,8 +125,13 @@ Full Example
          with: api-runner
 
        # Wait 5 seconds
-       - name: wait_for_service
+       - name: short_pause
          wait: 5
+
+       # Wait until a service answers, for 60 seconds at most
+       - name: wait_for_service
+         wait_for:
+           url: http://127.0.0.1:8080/health
 
        # Run a web test
        - name: run_web_test
@@ -135,10 +148,6 @@ Full Example
          open_program: path/to/program
          redirect_stdout: output.log
          redirect_stderr: errors.log
-
-       # Close the program launched earlier
-       - name: close_launched_app
-         close_program: launch_app
 
        # Run tests in parallel
        - name: parallel_tests
@@ -161,3 +170,8 @@ Full Example
          unzip_zipfile: true
          zip_file_path: ./downloads/asset.zip
          extract_path: ./assets/
+
+       # Close the program launched earlier, also when a step in between failed
+       - name: close_launched_app
+         close_program: launch_app
+         always_run: true

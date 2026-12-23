@@ -63,7 +63,7 @@ class TestSchemaContent:
         schema = get_yaml_schema()
         assert set(schema["properties"]) == {
             "pioneer_log", "recording_path", "artifacts_path", "keep_artifacts", "report_path",
-            "report_formats", "jobs"}
+            "report_formats", "timeout", "jobs"}
         assert schema["required"] == ["jobs"]
         assert schema["properties"]["jobs"]["required"] == ["steps"]
 

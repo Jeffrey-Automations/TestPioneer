@@ -79,6 +79,9 @@ After 0.1.43
   nothing read, and a program that printed more than the pipe holds stopped there.
 - **``python -m test_pioneer run`` closes the programs its workflow left open**, also after a
   failed step. ``-e`` and ``execute_yaml`` still leave them running.
+- **Keys that used to be ignored now have a meaning**: ``timeout`` at the top level and on a step,
+  ``isolated``, ``continue_on_error``, ``always_run`` and ``wait_for``. ``validate`` reported them as
+  unknown. A value that cannot be used is refused with a ``YamlException`` before any step runs.
 - **The runner packages have a minimum version** (:doc:`artifacts`, "Native Support"): the first
   releases that exit with a non-zero status when an action fails.
 

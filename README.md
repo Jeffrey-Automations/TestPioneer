@@ -18,6 +18,7 @@ A YAML-driven automation test framework for CI/CD pipelines, supporting GUI, Web
 - **Run artifacts** - Every run has an ID; the output, exit code and files of each runner that fails are kept
 - **One report** - The results of every runner are merged into a single JSON and HTML report, with optional JUnit XML
 - **Video recording** - Optional screen recording of a run (`recording_path`, needs the `gui` extra)
+- **Flow control** - Time limits for a step or the whole workflow, waiting until a service is ready, and steps that run even after a failure
 - **Process management** - Launch/terminate external programs with stdout/stderr redirection
 - **Cross-platform** - Windows, macOS, and Linux (Python 3.11+)
 
@@ -115,7 +116,9 @@ jobs:
       redirect_stderr: "site_err.log"
 
     - name: wait_for_site
-      wait: 3
+      wait_for:
+        url: http://127.0.0.1:8765/site/index.html
+      timeout: 30
 
     - name: api_smoke
       run: tests/api_smoke.json
@@ -128,9 +131,10 @@ jobs:
 
     - name: stop_site
       close_program: start_site
+      always_run: true
 ```
 
-Steps run in order. `run` executes one script with one runner; `parallel_run` starts one process per script and waits for all of them. A report with a relative name goes into the run's artifact directory, where TestPioneer reads it; for a file that a runner writes somewhere else, add `artifacts: ["path/to/file"]` to the step. Every path is relative to the directory you start TestPioneer in.
+Steps run in order. `run` executes one script with one runner; `wait_for` waits until the site answers, and `parallel_run` starts one process per script and waits for all of them. A failed step stops the run, but `always_run` steps still run, so the site is always closed. A report with a relative name goes into the run's artifact directory, where TestPioneer reads it; for a file that a runner writes somewhere else, add `artifacts: ["path/to/file"]` to the step. Every path is relative to the directory you start TestPioneer in.
 
 ### 4. Validate
 
@@ -145,7 +149,7 @@ Checked 1 file(s): 0 error(s), 0 warning(s)
 Nothing is executed. The YAML syntax, the workflow JSON Schema and the lint rules are checked, and each problem is reported with its line and column, for example:
 
 ```text
-tests/test.yaml:14:13: error: jobs.steps[2].with: 'api-runer' is not one of: gui-runner, web-runner, api-runner, load-runner, file-runner. Did you mean 'api-runner'? [schema-enum]
+tests/test.yaml:16:13: error: jobs.steps[2].with: 'api-runer' is not one of: gui-runner, web-runner, api-runner, load-runner, file-runner. Did you mean 'api-runner'? [schema-enum]
 ```
 
 The command exits with status 1 on an error. `--strict` also fails on warnings, and `--format json` prints structured diagnostics for tools. `python -m test_pioneer schema` prints the JSON Schema, which is also published as [`schema/testpioneer.schema.json`](schema/testpioneer.schema.json).
@@ -271,19 +275,21 @@ create_template_dir()
 | `keep_artifacts` | `on_failure` (default), `always` or `never` |
 | `report_path` | Directory of the consolidated report (default `report`) |
 | `report_formats` | Any of `json`, `html`, `junit` (default `json`, `html`); an empty list writes no report |
+| `timeout` | Seconds the whole workflow may take (no limit by default) |
 
 ### Step types
 
-Every step has a `name` and one action key.
+Every step has a `name` and one action key. Every step also takes `continue_on_error: true`, to go on when it fails, and `always_run: true`, to run after an earlier step failed or the workflow timed out.
 
 | Action key | Other keys | What it does |
 |------------|------------|--------------|
-| `run` | `with` (required), `artifacts` | Runs one JSON action file with one runner |
-| `run_folder` | `with` (required), `artifacts` | Runs every `*.json` file of a folder, in name order |
-| `parallel_run` | `runners`, `scripts`, `executor_path`, `artifacts` | Starts one process per script, one runner per script, and waits for all of them |
+| `run` | `with` (required), `artifacts`, `timeout`, `isolated` | Runs one JSON action file with one runner |
+| `run_folder` | `with` (required), `artifacts`, `timeout`, `isolated` | Runs every `*.json` file of a folder, in name order |
+| `parallel_run` | `runners`, `scripts`, `executor_path`, `artifacts`; `timeout` beside it | Starts one process per script, one runner per script, and waits for all of them |
 | `open_url` | `url_open_method` (`open`, `open_new`, `open_new_tab`) | Opens a URL in the default browser |
 | `download_file` | `file_path` (required) | Downloads a file |
 | `wait` | | Waits the given number of seconds |
+| `wait_for` | `url` (with `status`), `port` (with `host`) or `file`; `timeout` beside it | Waits until it is ready, 60 seconds at most by default |
 | `open_program` | `redirect_stdout`, `redirect_stderr` | Starts a program or command line |
 | `close_program` | | Closes the program started by the named `open_program` step |
 | `unzip_zipfile` | `zip_file_path` (required), `password`, `extract_path` | Extracts a zip archive |
