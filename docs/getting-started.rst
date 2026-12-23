@@ -9,8 +9,9 @@ Features
 - **Workflow validation** -- Check a workflow against a versioned JSON Schema and lint rules before anything runs
 - **Parallel execution** -- Run multiple test scripts concurrently with different runners
 - **Run artifacts** -- Every run has an ID; the output, exit code and files of each runner that fails are kept
-- **One report** -- The results of every runner are merged into a single JSON and HTML report, with optional JUnit XML
+- **One report** -- The results of every runner are merged into a single JSON and HTML report, with optional JUnit XML and Markdown
 - **Video recording** -- Built-in test session recording for debugging (requires GUI extras)
+- **Flow control** -- Time limits for a step or the whole workflow, waiting until a service is ready, and steps that run even after a failure
 - **Process management** -- Launch/terminate external programs with stdout/stderr redirection
 - **Cross-platform** -- Windows, macOS, and Linux (Python 3.11+)
 
@@ -52,17 +53,15 @@ no browser and no external service.
    │   ├── api_smoke.json     # API runner script
    │   ├── api_pages.json     # API runner script
    │   └── load_home.json     # load runner script
-   ├── site/
-   │   └── index.html         # the page the example serves and tests
-   └── reports/               # the runners write their reports here
+   └── site/
+       └── index.html         # the page the example serves and tests
 
-Create the folders and the page. The runners do not create ``reports/`` themselves.
+Create the folders and the page.
 
 .. code-block:: bash
 
    mkdir tests
    mkdir site
-   mkdir reports
    echo "<html><body>hello</body></html>" > site/index.html
 
 2. Runner Scripts
@@ -77,7 +76,7 @@ A runner script is a JSON list of actions. Each one ends by writing its runner's
    [
      ["AT_test_api_method", {"http_method": "get", "test_url": "http://127.0.0.1:8765/site/index.html",
                              "result_check_dict": {"status_code": 200}}],
-     ["AT_generate_json_report", {"json_file_name": "reports/api_smoke"}]
+     ["AT_generate_json_report", {"json_file_name": "api_smoke"}]
    ]
 
 ``tests/api_pages.json`` requests a page that does not exist, on purpose, to show what a failure
@@ -90,7 +89,7 @@ looks like.
                              "result_check_dict": {"status_code": 200}}],
      ["AT_test_api_method", {"http_method": "get", "test_url": "http://127.0.0.1:8765/site/missing.html",
                              "result_check_dict": {"status_code": 200}}],
-     ["AT_generate_json_report", {"json_file_name": "reports/api_pages"}]
+     ["AT_generate_json_report", {"json_file_name": "api_pages"}]
    ]
 
 ``tests/load_home.json``
@@ -101,7 +100,7 @@ looks like.
      ["LD_start_test", {"user_detail_dict": {"user": "fast_http_user"},
                         "user_count": 5, "spawn_rate": 5, "test_time": 3,
                         "tasks": {"get": {"request_url": "http://127.0.0.1:8765/site/index.html"}}}],
-     ["LD_generate_json_report", {"json_file_name": "reports/load_home"}]
+     ["LD_generate_json_report", {"json_file_name": "load_home"}]
    ]
 
 3. The Workflow
@@ -120,27 +119,28 @@ looks like.
          redirect_stderr: "site_err.log"
 
        - name: wait_for_site
-         wait: 3
+         wait_for:
+           url: http://127.0.0.1:8765/site/index.html
+         timeout: 30
 
        - name: api_smoke
          run: tests/api_smoke.json
          with: api-runner
-         artifacts: ["reports/api_smoke_*.json"]
 
        - name: api_and_load
          parallel_run:
            runners: ["api-runner", "load-runner"]
            scripts: ["tests/api_pages.json", "tests/load_home.json"]
-           artifacts:
-             - ["reports/api_pages_*.json"]
-             - ["reports/load_home_*.json"]
 
        - name: stop_site
          close_program: start_site
+         always_run: true
 
-Steps run in order. ``run`` executes one script with one runner; ``parallel_run`` starts one
-process per script and waits for all of them. ``artifacts`` names the files a runner writes, so
-they are collected and its report is read. Every path is relative to the directory you start
+Steps run in order. ``run`` executes one script with one runner; ``wait_for`` waits until the site
+answers, and ``parallel_run`` starts one process per script and waits for all of them. A failed step
+stops the run, but ``always_run`` steps still run, so the site is always closed. A report with a relative name goes into the run's
+artifact directory, where TestPioneer reads it; for a file that a runner writes somewhere else, add
+``artifacts: ["path/to/file"]`` to the step. Every path is relative to the directory you start
 TestPioneer in. :doc:`yaml-configuration` and :doc:`step-types` describe every key.
 
 4. Validate
@@ -159,7 +159,7 @@ and each problem is reported with its line and column, for example:
 
 .. code-block:: text
 
-   tests/test.yaml:14:13: error: jobs.steps[2].with: 'api-runer' is not one of: gui-runner, web-runner, api-runner, load-runner, file-runner. Did you mean 'api-runner'? [schema-enum]
+   tests/test.yaml:16:13: error: jobs.steps[2].with: 'api-runer' is not one of: gui-runner, web-runner, api-runner, load-runner, file-runner. Did you mean 'api-runner'? [schema-enum]
 
 The command exits with status 1 on an error. See :doc:`validation`.
 
@@ -235,8 +235,8 @@ A YAML string can be executed directly:
        ``report/testpioneer-junit.xml``.
    * - ``artifacts/<run-id>/runners/<runner>/<nn>-<step>/``
      - A runner that did not pass
-     - ``stdout.log``, ``stderr.log`` and ``collected/`` with the files named under
-       ``artifacts:``.
+     - ``stdout.log``, ``stderr.log``, the runner's own report, and ``collected/`` with the files
+       named under ``artifacts:``.
    * - ``artifacts/<run-id>/testpioneer/``
      - A run that did not pass
      - ``execution.log`` (what TestPioneer did) and ``manifest.json`` (the result).
@@ -246,9 +246,6 @@ A YAML string can be executed directly:
    * - ``site_out.log``, ``site_err.log``
      - When ``redirect_stdout`` / ``redirect_stderr`` are set
      - Output of the program started by ``open_program``.
-   * - ``reports/``
-     - By the runner scripts
-     - Each runner's own report, as its script names it.
 
 A run that passed leaves nothing under ``artifacts/``. ``--keep_artifacts always``, or
 ``keep_artifacts: always`` in the workflow, keeps everything; ``artifacts_path`` and
@@ -270,7 +267,6 @@ A run that passed leaves nothing under ``artifacts/``. ``--keep_artifacts always
            with:
              python-version: "3.12"
          - run: pip install test_pioneer
-         - run: mkdir -p reports
          - name: Validate the workflow
            run: python -m test_pioneer validate tests/test.yaml
          - name: Run the workflow
@@ -290,7 +286,7 @@ fails, and the upload step keeps the report either way.
 8. Open the Workflow in an Editor
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-`PyBreeze <https://github.com/Integration-Automation/PyBreeze>`_ is the visual editor of this
+`PyBreeze <https://github.com/Jeffrey-Automations/PyBreeze>`_ is the visual editor of this
 tool family. Any editor with a YAML language server completes keys and runner names from the
 schema when the workflow starts with this line:
 
@@ -324,11 +320,11 @@ A starter ``.TestPioneer`` directory with a sample YAML file is created with:
        pass ``--base_dir``.
    * - The run is ``failed`` although every runner exited normally
      - A runner recorded a failed test in its report. The HTML report lists it; the raw file is
-       under ``artifacts/<run-id>/.../collected/``.
+       under ``artifacts/<run-id>/runners/``.
    * - Warning ``artifact pattern ... matched no file written by this runner``
-     - The script wrote no report: its last action is not a ``*_generate_json_report``, the
-       ``reports/`` folder does not exist, or (web and GUI runners) recording was not switched on
-       with ``WR_set_record_enable`` / ``AC_set_record_enable``.
+     - The script did not write the file that the step names under ``artifacts:``: its last action
+       is not a ``*_generate_json_report``, the path is a different one, or (web and GUI runners)
+       recording was not switched on with ``WR_set_record_enable`` / ``AC_set_record_enable``.
    * - A failed test does not fail the CI job
      - The job uses ``-e``, which always exits with status 0. Use ``run``.
    * - ``gui-runner`` is reported as not installed

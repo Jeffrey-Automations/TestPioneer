@@ -2,7 +2,7 @@ from pathlib import Path
 from threading import Lock
 
 from test_pioneer.logging.loggin_instance import test_pioneer_logger
-from test_pioneer.project.template.template import template_1_str
+from test_pioneer.project.template.template import SCRIPT_NAME, script_template, workflow_template
 from test_pioneer.utils.exception.exceptions import ProjectException
 from test_pioneer.utils.exception.tags import cant_save_yaml_error
 
@@ -24,8 +24,8 @@ def create_dir(dir_name: str) -> None:
 
 def create_template(parent_name: str, project_path: str | None = None) -> None:
     """
-    Create a template YAML file inside the given project path.
-    在指定的專案路徑中建立範本 YAML 檔案。
+    Create the starter workflow and the script it runs inside the given project path.
+    在指定的專案路徑中建立範本流程，以及它所執行的腳本。
 
     Args:
         parent_name (str): Parent directory name. 父資料夾名稱。
@@ -40,17 +40,16 @@ def create_template(parent_name: str, project_path: str | None = None) -> None:
     if template_dir.exists() and template_dir.is_dir():
         with _template_lock:
             try:
-                file_path = template_dir / f"{parent_name}.yml"
-                with file_path.open("w", encoding="utf-8") as file_to_write:
-                    file_to_write.write(template_1_str)
+                (template_dir / f"{parent_name}.yml").write_text(workflow_template(parent_name), encoding="utf-8")
+                (template_dir / SCRIPT_NAME).write_text(script_template(parent_name), encoding="utf-8")
             except OSError as error:
                 raise ProjectException(f"{cant_save_yaml_error}: {error}") from error
 
 
 def create_template_dir(project_path: str | None = None, parent_name: str = ".TestPioneer") -> None:
     """
-    Create a template directory and YAML file.
-    建立範本資料夾與 YAML 檔案。
+    Create a template directory with a workflow that can be run as it is.
+    建立範本資料夾，內含可直接執行的流程。
 
     Args:
         project_path (str | None): Project path, defaults to current working directory.

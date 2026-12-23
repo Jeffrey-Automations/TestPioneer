@@ -9,7 +9,6 @@ from xml.etree import ElementTree  # nosec B405  # nosemgrep  # parses only XML 
 import pytest
 
 from test_pioneer import RunOptions, execute_yaml
-from test_pioneer.executor.run import parallel_run as parallel_run_module
 from test_pioneer.models.result import Status
 from test_pioneer.report.readers import RecordPairReader
 from test_pioneer.runner import registry
@@ -215,7 +214,6 @@ def fake_runner(tmp_path_factory, monkeypatch):
         **registry.RUNNERS,
         "fake-runner": ModuleRunner("fake-runner", "fake_runner", report=RecordPairReader(("name",))),
     })
-    monkeypatch.setitem(parallel_run_module._BASE_RUNNER_COMMANDS, "fake-runner", "fake_runner")
 
 
 def _plan(name: str, **plan) -> str:

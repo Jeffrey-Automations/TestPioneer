@@ -22,8 +22,11 @@ Execute a YAML test workflow and return what happened.
 - ``yaml_type`` (str) -- ``"File"`` (default) to read from a file path, or ``"String"``
   to parse the stream as a YAML string directly.
 - ``options`` (RunOptions | None) -- ``RunOptions(run_id=None, artifacts_path=None,
-  keep_artifacts=None, report_path=None, report_formats=None)``. A field left at ``None`` is
-  read from the workflow key of the same name and then defaulted; a run ID is generated.
+  keep_artifacts=None, report_path=None, report_formats=None, close_programs=False, tags=(),
+  skip_tags=())``. A field
+  left at ``None`` is read from the workflow key of the same name and then defaulted; a run ID is
+  generated. ``close_programs`` closes, when the run ends, the programs that its ``open_program``
+  steps started and no step closed. ``tags`` and ``skip_tags`` select steps (:doc:`step-types`).
 
 **Returns:** a ``RunResult`` (see :doc:`artifacts`) with these attributes:
 
@@ -209,9 +212,10 @@ Command Line Interface
 **Commands:**
 
 - ``run [--run_id ID] [--artifacts_path DIR] [--keep_artifacts {on_failure,always,never}]
-  [--report_path DIR] [--report_formats FORMATS] file`` -- Execute a workflow, print a summary
+  [--report_path DIR] [--report_formats FORMATS] [--tags TAGS] [--skip_tags TAGS] file`` -- Execute a workflow, print a summary
   line and the report files, and exit with status 0 when the run passed and 1 when it did not.
-  ``FORMATS`` is a comma-separated list out of ``json``, ``html`` and ``junit``, or ``none``.
+  ``FORMATS`` is a comma-separated list out of ``json``, ``html``, ``junit`` and ``markdown``, or ``none``.
+  ``TAGS`` is a comma-separated list of step tags (:doc:`step-types`).
   See :doc:`artifacts` and :doc:`reports`.
 - ``validate [--format {text,json}] [--strict] [--base_dir DIR] [--no_file_check] files...`` --
   Check workflow files without executing them. Exits with status 1 when a file has an error.

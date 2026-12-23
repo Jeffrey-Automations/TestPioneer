@@ -1,6 +1,5 @@
 # TestPioneer
 
-[![Documentation Status](https://readthedocs.org/projects/testpioneer/badge/?version=latest)](https://testpioneer.readthedocs.io/en/latest/?badge=latest)
 [![CI](https://github.com/Jeffrey-Automations/TestPioneer/actions/workflows/ci.yml/badge.svg)](https://github.com/Jeffrey-Automations/TestPioneer/actions/workflows/ci.yml)
 [![PyPI](https://img.shields.io/pypi/v/test_pioneer)](https://pypi.org/project/test_pioneer/)
 [![Python](https://img.shields.io/pypi/pyversions/test_pioneer)](https://pypi.org/project/test_pioneer/)
@@ -17,8 +16,11 @@ A YAML-driven automation test framework for CI/CD pipelines, supporting GUI, Web
 - **Workflow validation** - Check a workflow against a versioned JSON Schema and lint rules before anything runs
 - **Parallel execution** - Run multiple test scripts concurrently with different runners
 - **Run artifacts** - Every run has an ID; the output, exit code and files of each runner that fails are kept
-- **One report** - The results of every runner are merged into a single JSON and HTML report, with optional JUnit XML
+- **One report** - The results of every runner are merged into a single JSON and HTML report, with optional JUnit XML and a Markdown summary for the CI job page
 - **Video recording** - Optional screen recording of a run (`recording_path`, needs the `gui` extra)
+- **Flow control** - Time limits for a step or the whole workflow, waiting until a service is ready, and steps that run even after a failure
+- **Variables and secrets** - Values from environment variables, with secrets masked in logs, reports and artifacts
+- **Reuse and selection** - Include steps from other files, and run only the steps with a given tag
 - **Process management** - Launch/terminate external programs with stdout/stderr redirection
 - **Cross-platform** - Windows, macOS, and Linux (Python 3.11+)
 
@@ -53,17 +55,15 @@ my_project/
 │   ├── api_smoke.json     # API runner script
 │   ├── api_pages.json     # API runner script
 │   └── load_home.json     # load runner script
-├── site/
-│   └── index.html         # the page the example serves and tests
-└── reports/               # the runners write their reports here
+└── site/
+    └── index.html         # the page the example serves and tests
 ```
 
-Create the folders and the page. The runners do not create `reports/` themselves.
+Create the folders and the page.
 
 ```bash
 mkdir tests
 mkdir site
-mkdir reports
 echo "<html><body>hello</body></html>" > site/index.html
 ```
 
@@ -77,7 +77,7 @@ A runner script is a JSON list of actions. Each one ends by writing its runner's
 [
   ["AT_test_api_method", {"http_method": "get", "test_url": "http://127.0.0.1:8765/site/index.html",
                           "result_check_dict": {"status_code": 200}}],
-  ["AT_generate_json_report", {"json_file_name": "reports/api_smoke"}]
+  ["AT_generate_json_report", {"json_file_name": "api_smoke"}]
 ]
 ```
 
@@ -89,7 +89,7 @@ A runner script is a JSON list of actions. Each one ends by writing its runner's
                           "result_check_dict": {"status_code": 200}}],
   ["AT_test_api_method", {"http_method": "get", "test_url": "http://127.0.0.1:8765/site/missing.html",
                           "result_check_dict": {"status_code": 200}}],
-  ["AT_generate_json_report", {"json_file_name": "reports/api_pages"}]
+  ["AT_generate_json_report", {"json_file_name": "api_pages"}]
 ]
 ```
 
@@ -100,7 +100,7 @@ A runner script is a JSON list of actions. Each one ends by writing its runner's
   ["LD_start_test", {"user_detail_dict": {"user": "fast_http_user"},
                      "user_count": 5, "spawn_rate": 5, "test_time": 3,
                      "tasks": {"get": {"request_url": "http://127.0.0.1:8765/site/index.html"}}}],
-  ["LD_generate_json_report", {"json_file_name": "reports/load_home"}]
+  ["LD_generate_json_report", {"json_file_name": "load_home"}]
 ]
 ```
 
@@ -118,26 +118,25 @@ jobs:
       redirect_stderr: "site_err.log"
 
     - name: wait_for_site
-      wait: 3
+      wait_for:
+        url: http://127.0.0.1:8765/site/index.html
+      timeout: 30
 
     - name: api_smoke
       run: tests/api_smoke.json
       with: api-runner
-      artifacts: ["reports/api_smoke_*.json"]
 
     - name: api_and_load
       parallel_run:
         runners: ["api-runner", "load-runner"]
         scripts: ["tests/api_pages.json", "tests/load_home.json"]
-        artifacts:
-          - ["reports/api_pages_*.json"]
-          - ["reports/load_home_*.json"]
 
     - name: stop_site
       close_program: start_site
+      always_run: true
 ```
 
-Steps run in order. `run` executes one script with one runner; `parallel_run` starts one process per script and waits for all of them. `artifacts` names the files a runner writes, so they are collected and its report is read. Every path is relative to the directory you start TestPioneer in.
+Steps run in order. `run` executes one script with one runner; `wait_for` waits until the site answers, and `parallel_run` starts one process per script and waits for all of them. A failed step stops the run, but `always_run` steps still run, so the site is always closed. A report with a relative name goes into the run's artifact directory, where TestPioneer reads it; for a file that a runner writes somewhere else, add `artifacts: ["path/to/file"]` to the step. Every path is relative to the directory you start TestPioneer in.
 
 ### 4. Validate
 
@@ -152,7 +151,7 @@ Checked 1 file(s): 0 error(s), 0 warning(s)
 Nothing is executed. The YAML syntax, the workflow JSON Schema and the lint rules are checked, and each problem is reported with its line and column, for example:
 
 ```text
-tests/test.yaml:14:13: error: jobs.steps[2].with: 'api-runer' is not one of: gui-runner, web-runner, api-runner, load-runner, file-runner. Did you mean 'api-runner'? [schema-enum]
+tests/test.yaml:16:13: error: jobs.steps[2].with: 'api-runer' is not one of: gui-runner, web-runner, api-runner, load-runner, file-runner. Did you mean 'api-runner'? [schema-enum]
 ```
 
 The command exits with status 1 on an error. `--strict` also fails on warnings, and `--format json` prints structured diagnostics for tools. `python -m test_pioneer schema` prints the JSON Schema, which is also published as [`schema/testpioneer.schema.json`](schema/testpioneer.schema.json).
@@ -197,11 +196,10 @@ print(result.status.value, result.summary())
 |------|---------|---------|
 | `report/testpioneer-report.html` | Every run | One page for the whole run: steps, each runner execution, the tests it recorded, links to its artifacts |
 | `report/testpioneer-report.json` | Every run | The same result for programs. `--report_formats json,html,junit` adds `report/testpioneer-junit.xml` |
-| `artifacts/<run-id>/runners/<runner>/<nn>-<step>/` | A runner that did not pass | `stdout.log`, `stderr.log` and `collected/` with the files named under `artifacts:` |
+| `artifacts/<run-id>/runners/<runner>/<nn>-<step>/` | A runner that did not pass | `stdout.log`, `stderr.log`, the runner's own report, and `collected/` with the files named under `artifacts:` |
 | `artifacts/<run-id>/testpioneer/` | A run that did not pass | `execution.log` (what TestPioneer did) and `manifest.json` (the result) |
 | `test_pioneer.log` | When `pioneer_log` is set | Step log |
 | `site_out.log`, `site_err.log` | When `redirect_stdout` / `redirect_stderr` are set | Output of the program started by `open_program` |
-| `reports/` | By the runner scripts | Each runner's own report, as its script names it |
 
 A run that passed leaves nothing under `artifacts/`. `--keep_artifacts always`, or `keep_artifacts: always` in the workflow, keeps everything; `artifacts_path` and `report_path` move the two folders.
 
@@ -221,7 +219,6 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install test_pioneer
-      - run: mkdir -p reports
       - name: Validate the workflow
         run: python -m test_pioneer validate tests/test.yaml
       - name: Run the workflow
@@ -261,8 +258,8 @@ create_template_dir()
 | What you see | Cause and fix |
 |--------------|---------------|
 | `validate` reports `missing-file` | Script paths are relative to the directory you run from. Run from the project root, or pass `--base_dir`. |
-| The run is `failed` although every runner exited normally | A runner recorded a failed test in its report. The HTML report lists it; the raw file is under `artifacts/<run-id>/.../collected/`. |
-| Warning `artifact pattern ... matched no file written by this runner` | The script wrote no report: its last action is not a `*_generate_json_report`, the `reports/` folder does not exist, or (web and GUI runners) recording was not switched on with `WR_set_record_enable` / `AC_set_record_enable`. |
+| The run is `failed` although every runner exited normally | A runner recorded a failed test in its report. The HTML report lists it; the raw file is under `artifacts/<run-id>/runners/`. |
+| Warning `artifact pattern ... matched no file written by this runner` | The script did not write the file that the step names under `artifacts:`: its last action is not a `*_generate_json_report`, the path is a different one, or (web and GUI runners) recording was not switched on with `WR_set_record_enable` / `AC_set_record_enable`. |
 | A failed test does not fail the CI job | The job uses `-e`, which always exits with status 0. Use `run`. |
 | `gui-runner` is reported as not installed | Install the extra: `pip install test_pioneer[gui]`. |
 | `start_site` fails, or the API tests cannot connect | `python` is not on the `PATH` (use `python3` or a full path in `open_program`), or port 8765 is taken. |
@@ -279,31 +276,51 @@ create_template_dir()
 | `artifacts_path` | Directory that receives `<run-id>/` (default `artifacts`) |
 | `keep_artifacts` | `on_failure` (default), `always` or `never` |
 | `report_path` | Directory of the consolidated report (default `report`) |
-| `report_formats` | Any of `json`, `html`, `junit` (default `json`, `html`); an empty list writes no report |
+| `report_formats` | Any of `json`, `html`, `junit`, `markdown` (default `json`, `html`); an empty list writes no report |
+| `timeout` | Seconds the whole workflow may take (no limit by default) |
+| `env` | Environment variables of every runner and program the workflow starts |
 
 ### Step types
 
-Every step has a `name` and one action key.
+Every step has a `name` and one action key. Every step also takes `continue_on_error: true`, to go on when it fails, and `always_run: true`, to run after an earlier step failed or the workflow timed out. `tags: [smoke]` labels a step for `run --tags` and `run --skip_tags`; a step without tags always runs.
 
 | Action key | Other keys | What it does |
 |------------|------------|--------------|
-| `run` | `with` (required), `artifacts` | Runs one JSON action file with one runner |
-| `run_folder` | `with` (required), `artifacts` | Runs every `*.json` file of a folder, in name order |
-| `parallel_run` | `runners`, `scripts`, `executor_path`, `artifacts` | Starts one process per script, one runner per script, and waits for all of them |
+| `include` | `env` | Takes the steps of another workflow file |
+| `run` | `with` (required), `artifacts`, `timeout`, `isolated`, `env` | Runs one JSON action file with one runner |
+| `run_folder` | `with` (required), `artifacts`, `timeout`, `isolated`, `env` | Runs every `*.json` file of a folder, in name order |
+| `parallel_run` | `runners`, `scripts`, `executor_path`, `artifacts`, `max_parallel`; `timeout`, `env` beside it | Starts one process per script, one runner per script, and waits for all of them |
 | `open_url` | `url_open_method` (`open`, `open_new`, `open_new_tab`) | Opens a URL in the default browser |
 | `download_file` | `file_path` (required) | Downloads a file |
 | `wait` | | Waits the given number of seconds |
-| `open_program` | `redirect_stdout`, `redirect_stderr` | Starts a program or command line |
+| `wait_for` | `url` (with `status`), `port` (with `host`) or `file`; `timeout` beside it | Waits until it is ready, 60 seconds at most by default |
+| `open_program` | `redirect_stdout`, `redirect_stderr`, `env` | Starts a program or command line |
 | `close_program` | | Closes the program started by the named `open_program` step |
 | `unzip_zipfile` | `zip_file_path` (required), `password`, `extract_path` | Extracts a zip archive |
 
-`with` and `runners` take the runner names listed under [Available Runners](#available-runners). The full rules are in the JSON Schema (`python -m test_pioneer schema`) and in the [Step Types](https://testpioneer.readthedocs.io/en/latest/step-types.html) documentation.
+`with` and `runners` take the runner names listed under [Available Runners](#available-runners). The full rules are in the JSON Schema (`python -m test_pioneer schema`) and in the [Step Types](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/step-types.rst) documentation.
+
+### Variables and Secrets
+
+```yaml
+env:
+  BASE_URL: http://127.0.0.1:${{ env.PORT || '8080' }}
+jobs:
+  steps:
+    - name: load_test
+      run: tests/load.json
+      with: load-runner
+      env:
+        API_TOKEN: ${{ secrets.API_TOKEN }}
+```
+
+`${{ env.NAME }}` is replaced by an environment variable, or by the text after `||` when it is not set. `${{ secrets.NAME }}` does the same and masks the value in logs, reports and artifacts. A variable that is not set and has no default stops the workflow before its first step. `env` also sets the variables for the runners and programs the workflow starts. See [Variables and Secrets](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/variables.rst).
 
 ## Command Line
 
 | Command | Exit status |
 |---------|-------------|
-| `python -m test_pioneer run FILE [--run_id ID] [--artifacts_path DIR] [--keep_artifacts on_failure\|always\|never] [--report_path DIR] [--report_formats json,html,junit\|none]` | 0 when the run passed, 1 when it did not |
+| `python -m test_pioneer run FILE [--run_id ID] [--artifacts_path DIR] [--keep_artifacts on_failure\|always\|never] [--report_path DIR] [--report_formats json,html,junit,markdown\|none] [--tags TAGS] [--skip_tags TAGS]` | 0 when the run passed, 1 when it did not |
 | `python -m test_pioneer validate FILE... [--format text\|json] [--strict] [--base_dir DIR] [--no_file_check]` | 1 on an error (or a warning with `--strict`); `-` reads one workflow from standard input |
 | `python -m test_pioneer schema` | Prints the workflow JSON Schema |
 | `python -m test_pioneer -e FILE` | Executes the workflow and always exits 0 (the earlier behaviour) |
@@ -331,7 +348,7 @@ docker build -f Dockerfile_NonGUI --target selftest -t testpioneer-nongui-selfte
 docker run --rm testpioneer-nongui-selftest
 ```
 
-See [Docker](https://testpioneer.readthedocs.io/en/latest/docker.html) for running your own workflows in the images.
+See [Docker](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/docker.rst) for running your own workflows in the images.
 
 ## Project Layout
 
@@ -342,28 +359,30 @@ test_pioneer/
 ├── runner/             # runner registry and adapters (gui/web/api/load/file-runner)
 ├── schema/             # workflow vocabulary and JSON Schema
 ├── validation/         # YAML loader and lint rules
+├── variables/          # expressions, env and masked secrets
 ├── artifacts/          # run IDs, artifact collection and keep policy
-├── report/             # consolidated JSON, HTML and JUnit reports
+├── report/             # consolidated JSON, HTML, JUnit and Markdown reports
 ├── process/            # programs started by open_program
 └── project/            # create_template_dir starter project
 schema/testpioneer.schema.json   # published workflow schema
-docs/                   # Sphinx documentation (Read the Docs)
+docs/                   # Sphinx documentation
 test/                   # tests
 ```
 
 ## Documentation
 
-Full documentation is available at **[testpioneer.readthedocs.io](https://testpioneer.readthedocs.io/)**.
+The full documentation is in [`docs/`](https://github.com/Jeffrey-Automations/TestPioneer/tree/main/docs).
 
-- [Getting Started](https://testpioneer.readthedocs.io/en/latest/getting-started.html)
-- [YAML Configuration](https://testpioneer.readthedocs.io/en/latest/yaml-configuration.html)
-- [Validation](https://testpioneer.readthedocs.io/en/latest/validation.html)
-- [Run IDs and Artifacts](https://testpioneer.readthedocs.io/en/latest/artifacts.html)
-- [Consolidated Report](https://testpioneer.readthedocs.io/en/latest/reports.html)
-- [Runners](https://testpioneer.readthedocs.io/en/latest/runners.html)
-- [Step Types](https://testpioneer.readthedocs.io/en/latest/step-types.html)
-- [Docker](https://testpioneer.readthedocs.io/en/latest/docker.html)
-- [API Reference](https://testpioneer.readthedocs.io/en/latest/api-reference.html)
+- [Getting Started](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/getting-started.rst)
+- [YAML Configuration](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/yaml-configuration.rst)
+- [Validation](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/validation.rst)
+- [Run IDs and Artifacts](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/artifacts.rst)
+- [Consolidated Report](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/reports.rst)
+- [Runners](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/runners.rst)
+- [Step Types](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/step-types.rst)
+- [Variables and Secrets](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/variables.rst)
+- [Docker](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/docker.rst)
+- [API Reference](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/api-reference.rst)
 
 ## Available Runners
 
@@ -374,6 +393,8 @@ Full documentation is available at **[testpioneer.readthedocs.io](https://testpi
 | `api-runner` | [APITestka](https://github.com/Jeffrey-Automations/APITestka) | REST API testing |
 | `load-runner` | [LoadDensity](https://github.com/Jeffrey-Automations/LoadDensity) | Load & stress testing |
 | `file-runner` | [FileAutomation](https://github.com/Jeffrey-Automations/FileAutomation) | File, archive and cloud-storage actions (`FA_*`) |
+
+An installed package can add its own runner; see [Runners](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/runners.rst).
 
 ## Security
 

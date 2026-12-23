@@ -15,6 +15,7 @@ and Load testing through pluggable runners.
    reports
    runners
    step-types
+   variables
    docker
    api-reference
    migration

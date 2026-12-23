@@ -70,6 +70,26 @@ What Behaves Differently
 - **Step messages** are also written to the run's ``execution.log``. The ``TestPioneer`` logger
   itself is unchanged: it only receives them when ``pioneer_log`` is set.
 
+After 0.1.43
+^^^^^^^^^^^^
+
+- **Closing a program that is not open fails.** A ``close_program`` step whose name matches no open
+  program used to be reported as passed. It now fails, and like any failed step it stops the run.
+- **Output of** ``open_program`` **that is not redirected is discarded.** It used to go to a pipe that
+  nothing read, and a program that printed more than the pipe holds stopped there.
+- **``python -m test_pioneer run`` closes the programs its workflow left open**, also after a
+  failed step. ``-e`` and ``execute_yaml`` still leave them running.
+- **Keys that used to be ignored now have a meaning**: ``timeout`` at the top level and on a step,
+  ``isolated``, ``continue_on_error``, ``always_run``, ``wait_for``, ``env``, ``include``, ``tags`` and, in
+  ``parallel_run``, ``max_parallel``. ``validate`` reported them as unknown. A value that cannot be used is refused with a ``YamlException`` before any step runs.
+- **Text that contains** ``${{`` **is an expression** (:doc:`variables`). It used to be passed on as it was;
+  one that is not supported, or names a variable that is not set, now stops the workflow before its
+  first step. ``${NAME}`` and ``$NAME`` are not expressions and are left alone.
+- **A password in the workflow is a warning** of ``validate``, so ``validate --strict`` fails for it. Its value
+  is masked in logs and reports.
+- **The runner packages have a minimum version** (:doc:`artifacts`, "Native Support"): the first
+  releases that exit with a non-zero status when an action fails.
+
 Recommended Steps
 -----------------
 

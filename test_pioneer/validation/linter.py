@@ -7,13 +7,13 @@ is a leftover that the executor ignores.
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from test_pioneer.artifacts.collect import pattern_refusal
 from test_pioneer.logging.loggin_instance import test_pioneer_logger
 from test_pioneer.models.diagnostic import Diagnostic, Severity, YamlPath, format_path
-from test_pioneer.runner.registry import OPTIONAL_RUNNERS, RUNNER_PACKAGES
+from test_pioneer.runner.registry import GUI_RUNNER, find_runner
 from test_pioneer.schema.spec import (
     ACTION_BY_KEY,
     ACTION_KEYS,
@@ -22,11 +22,14 @@ from test_pioneer.schema.spec import (
     STEP_FIELDS,
     STEP_KEYS,
     TOP_LEVEL_KEYS,
+    WAIT_FOR_FIELDS,
     ActionSpec,
 )
 from test_pioneer.utils.package.check import is_installed
-from test_pioneer.validation.schema_validator import suggestion
-from test_pioneer.validation.yaml_loader import YamlDocument
+from test_pioneer.validation.schema_validator import check_schema, suggestion
+from test_pioneer.validation.variable_rules import check_variables, env_names
+from test_pioneer.validation.yaml_loader import YamlDocument, load_yaml
+from test_pioneer.variables.expressions import has_expression
 
 STEPS_PATH: YamlPath = ("jobs", "steps")
 
@@ -63,9 +66,13 @@ class _Step:
 
 @dataclass
 class _Seen:
-    """What earlier steps declared, for the rules that span steps."""
+    """What earlier steps declared, for the rules that span steps and the files they include.
 
-    names: dict[str, YamlPath] = field(default_factory=dict)
+    ``names`` holds where each step name was used first, ``workflows`` the files read so far.
+    """
+
+    names: dict[str, str] = field(default_factory=dict)
+    workflows: set[Path] = field(default_factory=set)
     programs: set[str] = field(default_factory=set)
     files: set[Path] = field(default_factory=set)
     folders: list[Path] = field(default_factory=list)
@@ -73,18 +80,28 @@ class _Seen:
 
 
 class _Linter:  # pylint: disable=too-few-public-methods  # one entry point over shared state
-    """Runs every rule over one document and collects the diagnostics."""
+    """Runs every rule over one document and collects the diagnostics.
 
-    def __init__(self, document: YamlDocument, options: LintOptions) -> None:
+    An included document is checked by a linter of its own that shares ``seen`` with this one.
+    ``label`` names it in messages and ``inherited`` are the variables set by what includes it.
+    """
+
+    def __init__(self, document: YamlDocument, options: LintOptions, seen: _Seen | None = None,
+                 label: str = "", inherited: frozenset[str] = frozenset()) -> None:
         self._document = document
+        self._options = options
         self._base_dir = (options.base_dir or Path.cwd()).resolve()
         self._check_files = options.check_files
-        self._seen = _Seen()
+        self._seen = seen if seen is not None else _Seen()
+        self._label = label
+        self._inherited = inherited
         self._found: list[Diagnostic] = []
         self._rules: Mapping[str, Callable[[_Step], None]] = {
+            "include": self._lint_include,
             "run": self._lint_run,
             "run_folder": self._lint_run_folder,
             "parallel_run": self._lint_parallel_run,
+            "wait_for": self._lint_wait_for,
             "open_program": self._lint_open_program,
             "close_program": self._lint_close_program,
             "download_file": self._note_download,
@@ -105,7 +122,7 @@ class _Linter:  # pylint: disable=too-few-public-methods  # one entry point over
         for index, step in enumerate(steps if isinstance(steps, list) else ()):
             if isinstance(step, dict):
                 self._lint_step(_Step(step, STEPS_PATH + (index,)))
-        return self._found
+        return self._found + check_variables(self._document, self._inherited)
 
     def _error(self, code: str, message: str, path: YamlPath, on_key: bool = False) -> None:
         line, column = self._document.position(path, on_key)
@@ -138,10 +155,10 @@ class _Linter:  # pylint: disable=too-few-public-methods  # one entry point over
         name = step.text("name")
         if name is None:
             return
-        first = self._seen.names.setdefault(name, step.path)
-        if first != step.path:
-            self._error("duplicate-step-name",
-                        f"step name '{name}' is already used by {format_path(first)}", step.at("name"))
+        place = self._label + format_path(step.path)
+        first = self._seen.names.setdefault(name, place)
+        if first != place:
+            self._error("duplicate-step-name", f"step name '{name}' is already used by {first}", step.at("name"))
 
     def _action_of(self, step: _Step) -> ActionSpec | None:
         present = [key for key in ACTION_KEYS if key in step.data]
@@ -164,6 +181,32 @@ class _Linter:  # pylint: disable=too-few-public-methods  # one entry point over
             if name in step.data and name not in action.fields:
                 self._warning("unused-field", f"'{name}' has no effect on a '{action.key}' step",
                               step.at(name), on_key=True)
+
+    def _lint_include(self, step: _Step) -> None:
+        """Check the included file as part of this workflow and report its problems at the step."""
+        value, path = step.text("include"), step.at("include")
+        target = self._resolve(value) if self._check_files else None
+        if target is None:
+            return
+        if target in self._seen.workflows:
+            self._error("repeated-include", f"{value} is included more than once", path)
+            return
+        self._seen.workflows.add(target)
+        if not target.is_file():
+            self._warning("missing-file", f"file not found: {value} (looked in {self._base_dir})", path)
+            return
+        document = load_yaml(str(target))
+        found = list(document.diagnostics)
+        if document.parsed:
+            inherited = self._inherited | env_names(step.data.get("env"))
+            if isinstance(self._document.data, dict):
+                inherited |= env_names(self._document.data.get("env"))
+            found += check_schema(document)
+            found += _Linter(document, self._options, self._seen, f"{value}: ", inherited).run()
+        line, column = self._document.position(path)
+        for item in found:
+            place = value if item.line is None else f"{value}:{item.line}:{item.column}"
+            self._found.append(replace(item, message=f"{place}: {item.message}", path=path, line=line, column=column))
 
     def _lint_run(self, step: _Step) -> None:
         self._check_runner(step.data.get("with"), step.at("with"))
@@ -212,6 +255,28 @@ class _Linter:  # pylint: disable=too-few-public-methods  # one entry point over
         for index, patterns in enumerate(artifacts):
             self._check_patterns(patterns, step.at("parallel_run", "artifacts", index))
 
+    def _lint_wait_for(self, step: _Step) -> None:
+        block = step.data.get("wait_for")
+        if not isinstance(block, dict):
+            return
+        path = step.at("wait_for")
+        known = [key for target, companions in WAIT_FOR_FIELDS.items() for key in (target, *companions)]
+        self._unknown_keys(block, known, path)
+        targets = [target for target in WAIT_FOR_FIELDS if target in block]
+        if len(targets) != 1:
+            self._error("wait-for-target",
+                        f"'wait_for' needs exactly one of {', '.join(WAIT_FOR_FIELDS)}, got {len(targets)}",
+                        path, on_key=True)
+            return
+        url = block.get("url")
+        if isinstance(url, str) and url and not has_expression(url) and not url.startswith(("http://", "https://")):
+            self._error("wait-for-target", "'url' must start with http:// or https://", path + ("url",))
+        for target, companions in WAIT_FOR_FIELDS.items():
+            for key in companions:
+                if key in block and target != targets[0]:
+                    self._warning("unused-field", f"'{key}' has no effect without '{target}'", path + (key,),
+                                  on_key=True)
+
     def _lint_open_program(self, step: _Step) -> None:
         name = step.text("name")
         if name is not None:
@@ -239,19 +304,20 @@ class _Linter:  # pylint: disable=too-few-public-methods  # one entry point over
             self._seen.folders.append(target)
 
     def _check_runner(self, runner: object, path: YamlPath) -> None:
-        package = RUNNER_PACKAGES.get(runner) if isinstance(runner, str) else None
-        if not isinstance(runner, str) or package is None or runner in self._seen.reported_runners:
+        adapter = find_runner(runner) if isinstance(runner, str) else None
+        if adapter is None or adapter.name in self._seen.reported_runners or is_installed(adapter.package):
             return
-        if is_installed(package):
-            return
-        self._seen.reported_runners.add(runner)
-        hint = " Install it with: pip install test_pioneer[gui]" if runner in OPTIONAL_RUNNERS else ""
+        self._seen.reported_runners.add(adapter.name)
+        hint = " Install it with: pip install test_pioneer[gui]" if adapter.name == GUI_RUNNER else ""
         self._warning("runner-not-installed",
-                      f"'{runner}' needs the '{package}' package, which is not installed here.{hint}", path)
+                      f"'{runner}' needs the '{adapter.package}' package, which is not installed here.{hint}", path)
 
     def _resolve(self, value: str | None) -> Path | None:
-        """Resolve a workflow path the way the executor does: against the working directory."""
-        if value is None:
+        """Resolve a workflow path the way the executor does: against the working directory.
+
+        A path that a variable decides is not known here.
+        """
+        if value is None or has_expression(value):
             return None
         try:
             return (self._base_dir / value).resolve()
@@ -286,4 +352,5 @@ def run_lint_rules(document: YamlDocument, options: LintOptions | None = None) -
 
     Parts that do not have the expected shape are skipped: the schema check reports those.
     """
-    return _Linter(document, options or LintOptions()).run()
+    seen = _Seen(workflows={Path(document.source).resolve()} if document.source is not None else set())
+    return _Linter(document, options or LintOptions(), seen).run()

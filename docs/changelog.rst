@@ -4,6 +4,35 @@ Changelog
 Unreleased
 ----------
 
+- Time limits: ``timeout`` for a step and for the whole workflow (:doc:`step-types`)
+- ``wait_for`` waits until a URL, a port or a file is ready
+- ``continue_on_error`` and ``always_run`` decide what a failed step does to the ones after it
+- ``isolated: true`` runs the runner of a ``run`` or ``run_folder`` step as a sub-process, so its
+  exit status counts
+- Variables: ``${{ env.NAME }}``, with an optional default, and ``env`` for a step or the whole workflow
+  (:doc:`variables`)
+- Secrets: ``${{ secrets.NAME }}``, masked in logs, reports and artifacts, as every ``password`` is
+- ``include`` takes the steps of another workflow file (:doc:`step-types`)
+- ``tags`` on a step, with ``--tags`` and ``--skip_tags`` for ``python -m test_pioneer run`` and in ``RunOptions``
+- ``max_parallel`` limits how many scripts of a ``parallel_run`` step run at the same time
+- Report format ``markdown``: a short summary for a CI job page (:doc:`reports`)
+- Installed packages can add runners (:doc:`runners`)
+- The workflow schema is version 1.3.0
+- A program started by ``open_program`` no longer hangs once it has printed more than a pipe holds
+- ``python -m test_pioneer run`` closes the programs its workflow left open
+  (``RunOptions(close_programs=True)`` in Python)
+- ``close_program`` fails when no open program has the name it gives
+- A program that could not be started no longer keeps its step name
+- The password of an encrypted archive now reaches ``unzip_zipfile`` as the bytes it needs
+- An unusable ``executor_path`` fails the ``parallel_run`` step instead of raising ``TypeError``
+- Interrupting ``parallel_run`` also stops what its runners started, such as a browser
+- ``create_template_dir`` writes a starter workflow that runs as it is
+- Minimum versions for the runner packages (:doc:`artifacts`)
+
+v0.1.38 to v0.1.43
+------------------
+
+- Python 3.11 is the lowest supported version (0.1.42)
 - Workflow validation without execution: ``python -m test_pioneer validate``, a versioned JSON
   Schema (``schema/testpioneer.schema.json``) and lint rules, with diagnostics located by line
   and column (:doc:`validation`)

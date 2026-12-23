@@ -9,11 +9,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Protocol
+from typing import Protocol, runtime_checkable
 
 from test_pioneer.report.readers import ReportReader
 
 
+@runtime_checkable
 class RunnerAdapter(Protocol):
     """What TestPioneer needs to know about a runner to start it and to read what it reports."""
 

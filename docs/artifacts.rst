@@ -135,11 +135,14 @@ A runner supports the contract natively when it does two things.
 2. ``python -m <package> --execute_file <script>`` exits with a non-zero status when an action
    of the script failed or a failure was recorded, and with 0 otherwise.
 
-TestPioneer is ready for such a runner: a non-zero exit status makes the execution ``failed``,
-its report is read from the artifact directory, and an ``artifacts:`` pattern left in the
-workflow is not reported as unmatched when the runner wrote the files itself. No runner package
-does the first yet. The second is in LoadDensity's development branch; every released package
-exits with status 0 when an action fails.
+A non-zero exit status makes the execution ``failed``, the report is read from the artifact
+directory, and an ``artifacts:`` pattern left in the workflow is not reported as unmatched when
+the runner wrote the files itself.
+
+The five runner packages do both from these versions on, which are the lowest ones TestPioneer
+installs: ``je_web_runner`` 0.0.94, ``je_api_testka`` 0.0.148, ``je_load_density`` 0.0.79,
+``automation_file`` 0.0.54 and ``je_auto_control`` 0.0.229. FileAutomation writes no report, so
+only the exit status applies to it.
 
 A runner that does not read the variables yet is still covered:
 
@@ -148,7 +151,7 @@ A runner that does not read the variables yet is still covered:
   and the start and end times are recorded.
 - **In-process calls** (``run``, ``run_folder``): what the runner prints is copied to the same two
   files, the variables are set for the length of the call, and the timing and any exception are
-  recorded.
+  recorded. With ``isolated: true`` or a time limit these steps start a sub-process too.
 
 Results
 -------
@@ -243,10 +246,11 @@ the tests. It prints one line, for example::
 
 .. note::
 
-   The released runner packages exit with status 0 when one of the actions in a script fails; only a
-   script that cannot be read or is malformed makes them exit with 1. A failed action is found
-   in the runner's own report instead: have the script write one and declare it with
-   ``artifacts:``, as described in :doc:`reports`.
+   A runner started as a sub-process exits with a non-zero status when an action of its script
+   fails, so ``parallel_run`` notices it without a report. A ``run`` or ``run_folder`` step calls
+   the runner inside the TestPioneer process, where there is no exit status: there a failed action
+   is found in the runner's own report, so have the script write one (:doc:`reports`), or run the
+   step as a sub-process with ``isolated: true`` (:doc:`step-types`).
 
 Compatibility
 -------------

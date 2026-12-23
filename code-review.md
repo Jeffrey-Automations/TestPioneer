@@ -41,7 +41,7 @@
 - 位置：`test_pioneer/executor/run/parallel_run.py` 的 `_resolve_executor_path`（約第 66–72 行）與 `parallel_run`（約第 182–188 行）；`test_pioneer/runner/adapter.py` 的 `ModuleRunner.command`（約第 53–55 行）；`_start_single_process`（約第 94–98 行）。
 - 說明：`executor_path` 為空時改用 `sys.executable`。若結果正好是 `"py.exe"`，或此時仍是 `None`，則改為 `shutil.which("python3") or shutil.which("python")`。兩者都不在 PATH 上時函式回傳 `None`。`command` 仍組成 `[executor, "-m", package, "--execute_file", script]`，`Popen` 對 `None` 丟出 `TypeError`。啟動處只接 `OSError`，這個 `TypeError` 會冒出 `parallel_run`。`execute_yaml` 不跑 schema，非字串的 `executor_path`（例如數字）也會走同一條未接住的路。這不是 shell：字串會整段當成執行檔路徑，不會被殼層拆開。
 - 依據：可讀性與型別（簽名寫 `Optional[str]`，呼叫端當成 `str`）；錯誤處理；安全項只確認沒有送進 shell。
-- 狀態：未關閉
+- 狀態：已關閉（2026-12-23，`e5b5c46`）：`executor_path` 不是字串或找不到直譯器時記錄錯誤，不再組出含 `None` 的 argv
 - 建議：`which` 失敗或型別不是 `str` 時，記一筆 runner 錯誤並跳過該程序，不要把 `None` 放進 argv。`"py.exe"` 若要保留，應在找不到替代解譯器時明確失敗。
 
 #### CR-02 · 建議 · `open_program` 先註冊再啟動，失敗時名稱與重導向檔都留下
@@ -49,7 +49,7 @@
 - 位置：`test_pioneer/executor/program/external_program.py` 約第 96–111 行；`test_pioneer/process/execute_process.py` 的 `start_process` 約第 51–71 行。
 - 說明：名稱寫入 `process_manager_instance.process_dict` 之後才呼叫 `start_process`。重導向路徑用 `open(..., "w")` 打開，沒有 `try`／`finally`。`Popen` 或第二個 `open` 失敗時，已開的檔不會關，名稱也留在字典裡。`exit_program` 只在行程已存在時收尾。同一程序稍後再用這個步驟名稱呼叫 `open_program`，會被「已經開啟」擋下。`shell=False` 與 `shlex.split` 這段是對的，不在此項。
 - 依據：錯誤處理；資源要用完即關（`CLAUDE.md` 對檔案與 context manager 的要求）。同一程序多次 `execute_yaml` 才看得到殘留名稱；單次 CLI 程序結束後不會留下。
-- 狀態：未關閉
+- 狀態：已關閉（2026-12-23，`e5b5c46`）：程式啟動成功後才註冊名稱，啟動失敗時關閉已開的檔案
 - 建議：`start_process` 成功後再註冊。`open` 與 `Popen` 放在同一段清理裡，失敗時關掉已開的檔並拿掉名稱。
 
 #### CR-03 · 建議 · `open_program` 超過函式長度上限
@@ -57,7 +57,7 @@
 - 位置：`test_pioneer/executor/program/external_program.py` 的 `open_program`，約第 6–111 行（含文件字串約 106 行）。
 - 說明：參數 3 個，巢狀不超過 2，分支是連續檢查，認知複雜度未超過 15，行長未超過 120。長度仍同時超過本次 80 行與專案 50 行。`close_program` 與 `parallel_run` 本體未超。
 - 依據：可讀性；從嚴採 `architecture.md` §7 與 `CLAUDE.md` 的函式 ≤ 50 行。
-- 狀態：未關閉
+- 狀態：已關閉（2026-12-23，`e5b5c46`）：`open_program` 已拆成小函式
 - 建議：把標準輸出、標準錯誤的檢查拆成小函式。不必為了行數改動組命令方式。
 
 沒有第 4 則。未發現缺陷。

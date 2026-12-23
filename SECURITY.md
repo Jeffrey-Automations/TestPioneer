@@ -31,6 +31,10 @@ promise.
 Runner input is operator-trusted. YAML is read with a safe loader. Child
 processes are argument lists, and the shell is not used.
 
+Pass credentials to a workflow as environment variables and refer to them
+with `${{ secrets.NAME }}`. Their values are masked in logs, reports and
+artifacts, within the limits listed in `docs/variables.rst`.
+
 This project dispatches work to other runners and inherits their trust
 model. Read the security policy of each runner before you send it a job you
 did not write.

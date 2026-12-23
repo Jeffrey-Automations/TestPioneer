@@ -16,6 +16,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar, Token
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import overload
 
 from test_pioneer.artifacts.capture import tee_output
 from test_pioneer.artifacts.collect import as_patterns, collect_files
@@ -30,14 +31,17 @@ from test_pioneer.artifacts.context import (
     new_run_id,
 )
 from test_pioneer.artifacts.store import ArtifactStore, RunDirectoryExistsError
+from test_pioneer.executor.time.deadline import Deadline, earliest
 from test_pioneer.logging.loggin_instance import reset_step_log_sink, set_step_log_sink
 from test_pioneer.models.result import RunnerResult, RunResult, Status, StepResult, utc_now, worst_status
+from test_pioneer.process.process_manager import process_manager_instance
 from test_pioneer.report.formats import DEFAULT_REPORT_FORMATS, DEFAULT_REPORT_PATH, REPORT_FORMATS
 from test_pioneer.report.repeats import in_process_records
 from test_pioneer.report.service import write_reports
 from test_pioneer.runner.registry import find_runner
 from test_pioneer.schema.spec import ACTION_KEYS
 from test_pioneer.utils.exception.exceptions import YamlException
+from test_pioneer.variables.secrets import MIN_LENGTH, active_mask, mask, mask_result
 
 _RUNNER_ACTIONS = ("run", "run_folder")
 
@@ -50,8 +54,12 @@ class RunOptions:
     directory that receives ``<run-id>/`` (default ``artifacts``). ``keep_artifacts`` is
     ``on_failure`` (default: a run that passed leaves nothing, a failed one keeps the artifacts
     of what failed), ``always`` or ``never``. ``report_path`` is the directory of the consolidated
-    report (default ``report``) and ``report_formats`` its formats out of ``json``, ``html`` and
-    ``junit`` (default ``json`` and ``html``; empty for no report).
+    report (default ``report``) and ``report_formats`` its formats out of ``json``, ``html``,
+    ``junit`` and ``markdown`` (default ``json`` and ``html``; empty for no report). ``close_programs`` stops, when
+    the run ends, the programs its ``open_program`` steps started and no step closed; by default
+    they keep running and a later run in this process can close them. ``tags`` limits the run to
+    the steps with one of these tags, ``skip_tags`` leaves out the steps with one of these; a step
+    without tags always runs.
     """
 
     run_id: str | None = None
@@ -59,6 +67,9 @@ class RunOptions:
     keep_artifacts: str | None = None
     report_path: str | None = None
     report_formats: Sequence[str] | None = None
+    close_programs: bool = False
+    tags: Sequence[str] = ()
+    skip_tags: Sequence[str] = ()
 
 
 @dataclass(frozen=True)
@@ -68,6 +79,8 @@ class _Settings:
     keep: str
     report_path: Path
     report_formats: tuple[str, ...]
+    close_programs: bool
+    timeout: int | None
 
 
 @dataclass
@@ -110,12 +123,20 @@ def _report_formats(chosen: Sequence[str] | None, yaml_data: Mapping[str, object
     return tuple(str(item) for item in value)
 
 
+def checked_timeout(value: object, name: str) -> int | None:
+    """Return a timeout in seconds, or ``None`` when it is not set. ``name`` is used in the error."""
+    if value is None or (isinstance(value, int) and not isinstance(value, bool) and value > 0):
+        return value
+    raise YamlException(f"{name} must be a whole number of seconds, 1 or more, got: {value!r}")
+
+
 def _settings(options: RunOptions, yaml_data: Mapping[str, object]) -> _Settings:
     keep = _setting(options.keep_artifacts, yaml_data, "keep_artifacts", KEEP_ON_FAILURE)
     if keep not in KEEP_POLICIES:
         raise YamlException(f"keep_artifacts must be one of {', '.join(KEEP_POLICIES)}, got: {keep!r}")
     report_path = _setting(options.report_path, yaml_data, "report_path", DEFAULT_REPORT_PATH)
-    return _Settings(keep, Path(report_path), _report_formats(options.report_formats, yaml_data))
+    return _Settings(keep, Path(report_path), _report_formats(options.report_formats, yaml_data),
+                     options.close_programs, checked_timeout(yaml_data.get("timeout"), "timeout"))
 
 
 def _action_of(step: Mapping[str, object]) -> str:
@@ -135,8 +156,31 @@ def current_session() -> RunSession | None:
     return _CURRENT.get()
 
 
+@overload
+def step_deadline(step: Mapping[str, object]) -> Deadline | None: ...
+
+
+@overload
+def step_deadline(step: Mapping[str, object], default: int) -> Deadline: ...
+
+
+def step_deadline(step: Mapping[str, object], default: int | None = None) -> Deadline | None:
+    """Return when a step that starts now must end: after its ``timeout`` or with the workflow.
+
+    ``default`` is used for a step without a ``timeout``. The workflow's own limit does not apply
+    to a step with ``always_run``, which has to run after that limit has passed.
+    """
+    seconds = checked_timeout(step.get("timeout", default), "timeout")
+    own = Deadline.after(seconds, "the step") if seconds is not None else None
+    session = current_session()
+    return earliest(own, None if session is None or step.get("always_run") else session.deadline)
+
+
 class RunSession:
-    """Collects what happens between the start and the end of one ``execute_yaml`` call."""
+    """Collects what happens between the start and the end of one ``execute_yaml`` call.
+
+    ``deadline`` is when the workflow has used up its ``timeout``, if it has one.
+    """
 
     def __init__(self, yaml_data: Mapping[str, object], options: RunOptions | None = None,
                  workflow: str | None = None) -> None:
@@ -147,16 +191,23 @@ class RunSession:
         self.result = RunResult(run_id=run_id, workflow=workflow)
         self._store: ArtifactStore | None = ArtifactStore(Path(root), run_id)
         self._started = time.monotonic()
+        self.deadline: Deadline | None = None
         self._step: StepResult | None = None
         self._errors: list[str] = []
+        self._programs_before = dict(process_manager_instance.process_dict)
         self._tokens: tuple[Token[RunSession | None], Token[Callable[[str, str], None] | None]] | None = None
 
     def __enter__(self) -> None:
         self.result.started_at = utc_now()
         self._started = time.monotonic()
         self._open_store()
+        if self._settings.timeout is not None:
+            self.deadline = Deadline.after(self._settings.timeout, "the workflow")
         self._tokens = (_CURRENT.set(self), set_step_log_sink(self.log))
         self.log("info", f"Run {self.result.run_id} started: {self.result.workflow or 'inline YAML'}")
+        secrets = active_mask()
+        if secrets is not None and secrets.incomplete:
+            self._warn(f"a secret, or a line of one, is shorter than {MIN_LENGTH} characters and is not masked")
 
     def __exit__(self, exc_type: object, error: BaseException | None, traceback: object) -> None:
         if isinstance(error, KeyboardInterrupt):
@@ -164,6 +215,9 @@ class RunSession:
             self.result.status = Status.CANCELLED
         elif error is not None:
             self.fail(repr(error))
+        if self._settings.close_programs:
+            for name in process_manager_instance.close_opened_since(self._programs_before):
+                self.log("info", f"Program {name!r} was still open and has been closed")
         if self._tokens is not None:
             _CURRENT.reset(self._tokens[0])
             reset_step_log_sink(self._tokens[1])
@@ -188,6 +242,7 @@ class RunSession:
 
     def log(self, level: str, message: str) -> None:
         """Add a line to the run's execution log; an error also becomes part of the step's message."""
+        message = mask(message)
         if level == "error":
             self._errors.append(message)
         if self._store is None:
@@ -319,6 +374,24 @@ class RunSession:
         label = f"{record.runner} ({record.script})"
         for warning in collect_files(invocation.patterns, directory, invocation.wall_started):
             self._warn(f"{label}: {warning}")
+        self._read_runner_report(self._store, invocation, directory, label)
+        self._mask_files(directory, label)
+
+    def _mask_files(self, directory: Path, label: str) -> None:
+        """Remove the secrets from what the runner wrote into its artifact directory."""
+        secrets = active_mask()
+        if secrets is None:
+            return
+        for path in directory.rglob("*"):
+            try:
+                if path.is_file():
+                    secrets.file(path)
+            except OSError as error:
+                self._warn(f"{label}: secrets may be left in {path.name}, which could not be rewritten: {error}")
+
+    def _read_runner_report(self, store: ArtifactStore, invocation: Invocation, directory: Path,
+                            label: str) -> None:
+        record = invocation.result
         adapter = find_runner(record.runner)
         if adapter is None or adapter.report is None:
             return
@@ -330,7 +403,7 @@ class RunSession:
         if parsed is not None:
             in_process = invocation.in_process
             record.cases = in_process_records.new_cases(record.runner, parsed) if in_process else parsed.cases
-            record.report = self._store.relative(parsed.source)
+            record.report = store.relative(parsed.source)
 
     def reject(self, runner: str, script: str, message: str) -> None:
         """Record a runner execution that could not start; the caller has already logged why."""
@@ -350,6 +423,7 @@ class RunSession:
         if store is not None:
             self._stop_log(store)
             self._settle_artifacts(store)
+        mask_result(result)
         self._write_reports()
         if store is not None and result.artifact_dir is not None:
             self._write_manifest(store)
@@ -415,21 +489,24 @@ def _environment(values: Mapping[str, str]) -> Iterator[None]:
 
 
 @contextmanager
-def in_process_runner(runner: str, script: str, artifacts: object = None) -> Iterator[None]:
+def in_process_runner(runner: str, script: str, artifacts: object = None,
+                      environment: Mapping[str, str] | None = None) -> Iterator[None]:
     """Record a runner call made in this process: its timing, its outcome and what it prints.
 
     The runner sees ``TEST_PIONEER_RUN_ID`` and ``TEST_PIONEER_ARTIFACT_DIR`` while it runs.
-    ``artifacts`` is the step's ``artifacts`` value. Outside ``execute_yaml`` this does nothing.
+    ``artifacts`` is the step's ``artifacts`` value and ``environment`` the variables of its
+    ``env``. Outside ``execute_yaml`` only these are set.
     """
     session = current_session()
     if session is None:
-        yield
+        with _environment(environment or {}):
+            yield
         return
     invocation = session.begin(runner, script, artifacts=artifacts)
     invocation.in_process = True
     status, message = Status.PASSED, None
     try:
-        with _environment(invocation.environment), tee_output(invocation.directory):
+        with _environment({**(environment or {}), **invocation.environment}), tee_output(invocation.directory):
             yield
     except KeyboardInterrupt:
         status = Status.CANCELLED
