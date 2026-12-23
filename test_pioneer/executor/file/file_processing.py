@@ -103,9 +103,11 @@ def unzip_zipfile(step: dict, enable_logging: bool = False) -> bool:
 
     # Build kwargs dynamically
     # 動態建立參數字典
-    kwargs = {"zip_file_path": zip_file_path}
+    kwargs: dict[str, object] = {"zip_file_path": zip_file_path}
     if password:
-        kwargs["password"] = password
+        # zipfile takes the password of an encrypted archive as bytes only
+        # zipfile 只接受 bytes 形式的密碼
+        kwargs["password"] = str(password).encode("utf-8")
     if extract_path:
         kwargs["extract_path"] = extract_path
 
