@@ -15,7 +15,7 @@ from test_pioneer.executor.run.runner_process import (
 from test_pioneer.logging.loggin_instance import step_log_check, test_pioneer_logger
 from test_pioneer.runner.adapter import RunnerAdapter
 from test_pioneer.runner.registry import find_runner
-from test_pioneer.utils.package.check import is_installed
+from test_pioneer.utils.package.check import is_installed, not_installed
 from test_pioneer.variables.expansion import step_environment
 
 
@@ -54,9 +54,9 @@ def _find_runner(name: object) -> RunnerAdapter | None:
 
 
 def _missing_package(runner_list: list[str]) -> RunnerAdapter | None:
-    """Return a runner of the step whose package comes from an extra that is not installed."""
+    """Return a runner of the step whose package is not installed."""
     adapters = [adapter for adapter in map(_find_runner, runner_list) if adapter is not None]
-    return next((adapter for adapter in adapters if adapter.optional and not is_installed(adapter.package)), None)
+    return next((adapter for adapter in adapters if not is_installed(adapter.package)), None)
 
 
 def _resolve_executor_path(executor_path: object, enable_logging: bool) -> str | None:
@@ -141,9 +141,10 @@ def parallel_run(step: Mapping[str, object], enable_logging: bool = False) -> bo
         return False
     runner_list, script_path_list, limit = validated
 
-    missing = _missing_package(runner_list)
+    # Another interpreter has packages of its own, and a runner missing there exits with an error.
+    missing = None if settings.get("executor_path") else _missing_package(runner_list)
     if missing is not None:
-        _log_error(enable_logging, f"Please install {missing.name}: {missing.package}")
+        _log_error(enable_logging, not_installed(missing.name, missing.package))
         return False
 
     executor_path = _resolve_executor_path(settings.get("executor_path"), enable_logging)

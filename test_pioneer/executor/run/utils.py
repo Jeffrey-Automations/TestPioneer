@@ -10,8 +10,7 @@ from test_pioneer.logging.loggin_instance import step_log_check, test_pioneer_lo
 from test_pioneer.runner.adapter import RunnerAdapter
 from test_pioneer.runner.registry import RUNNERS
 from test_pioneer.utils.exception.exceptions import ExecutorException
-from test_pioneer.utils.exception.tags import can_not_run_gui_error
-from test_pioneer.utils.package.check import is_installed
+from test_pioneer.utils.package.check import is_installed, not_installed
 
 RunnerCall = Callable[[object], object]
 
@@ -38,7 +37,7 @@ def _resolve_with_tag(step: Mapping[str, object], enable_logging: bool) -> str |
 def _load_runner(adapter: RunnerAdapter, entry_point: str) -> RunnerCall:
     """Import the package of one runner, and only that one: the others may not be installed."""
     if adapter.optional and not is_installed(adapter.package):
-        raise ExecutorException(can_not_run_gui_error)
+        raise ExecutorException(not_installed(adapter.name, adapter.package))
     # Prevent monkey patching in locust
     # 避免 locust monkey patch
     os.environ["LOCUST_SKIP_MONKEY_PATCH"] = "1"
@@ -47,7 +46,7 @@ def _load_runner(adapter: RunnerAdapter, entry_point: str) -> RunnerCall:
     except ModuleNotFoundError as error:
         if error.name != adapter.package:
             raise
-        raise ExecutorException(f"Please install {adapter.name}: {adapter.package}") from error
+        raise ExecutorException(not_installed(adapter.name, adapter.package)) from error
     return cast(RunnerCall, getattr(package, entry_point))
 
 
@@ -75,5 +74,5 @@ def select_with_runner(step: Mapping[str, object], enable_logging: bool,
     try:
         return True, _load_runner(adapter, entry_point)
     except ExecutorException as error:
-        _log_error(enable_logging, f"Run with: {with_tag}, path: {step.get(mode)}, error: {repr(error)}")
+        _log_error(enable_logging, f"Run with: {with_tag}, path: {step.get(mode)}, error: {error}")
         return False, None

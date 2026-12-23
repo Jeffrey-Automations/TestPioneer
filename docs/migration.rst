@@ -73,6 +73,10 @@ What Behaves Differently
 After 0.1.43
 ^^^^^^^^^^^^
 
+- **The runner packages will become optional in version 1.0.** Nothing changes yet. Install
+  ``test_pioneer[all]``, or only the extras you use, instead of ``test_pioneer`` (:doc:`runners`).
+- **A missing runner package fails the step** with the extra to install. A ``run`` step used to raise
+  ``ModuleNotFoundError``, and ``parallel_run`` started a process that could not work.
 - **A failed action fails the run.** A ``run`` or ``run_folder`` step whose script had a failed action, but
   wrote no report, used to be ``passed``. Its runner execution is now ``failed``, and so are the step,
   the run and the exit status of ``python -m test_pioneer run``. The steps after it still run, and

@@ -151,7 +151,7 @@ def _publish_job() -> str:
 def test_the_workflow_publishes_only_a_tested_push_to_dev():
     """The job waits for both test jobs and runs only for a push to ``dev``, never ``main``."""
     job = _publish_job()
-    assert "needs: [unit-test, integration-test]" in job
+    assert "needs: [lint, engine, unit-test, integration-test]" in job
     assert "if: github.event_name == 'push' && github.ref == 'refs/heads/dev'" in job
 
 

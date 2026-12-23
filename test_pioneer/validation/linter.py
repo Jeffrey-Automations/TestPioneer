@@ -13,7 +13,7 @@ from pathlib import Path
 from test_pioneer.artifacts.collect import pattern_refusal
 from test_pioneer.logging.loggin_instance import test_pioneer_logger
 from test_pioneer.models.diagnostic import Diagnostic, Severity, YamlPath, format_path
-from test_pioneer.runner.registry import GUI_RUNNER, find_runner
+from test_pioneer.runner.registry import find_runner
 from test_pioneer.schema.spec import (
     ACTION_BY_KEY,
     ACTION_KEYS,
@@ -25,7 +25,7 @@ from test_pioneer.schema.spec import (
     WAIT_FOR_FIELDS,
     ActionSpec,
 )
-from test_pioneer.utils.package.check import is_installed
+from test_pioneer.utils.package.check import is_installed, not_installed
 from test_pioneer.validation.schema_validator import check_schema, suggestion
 from test_pioneer.validation.variable_rules import check_variables, env_names
 from test_pioneer.validation.yaml_loader import YamlDocument, load_yaml
@@ -308,9 +308,7 @@ class _Linter:  # pylint: disable=too-few-public-methods  # one entry point over
         if adapter is None or adapter.name in self._seen.reported_runners or is_installed(adapter.package):
             return
         self._seen.reported_runners.add(adapter.name)
-        hint = " Install it with: pip install test_pioneer[gui]" if adapter.name == GUI_RUNNER else ""
-        self._warning("runner-not-installed",
-                      f"'{runner}' needs the '{adapter.package}' package, which is not installed here.{hint}", path)
+        self._warning("runner-not-installed", not_installed(adapter.name, adapter.package), path)
 
     def _resolve(self, value: str | None) -> Path | None:
         """Resolve a workflow path the way the executor does: against the working directory.

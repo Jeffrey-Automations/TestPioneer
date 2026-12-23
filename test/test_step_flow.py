@@ -88,7 +88,8 @@ class TestIsolatedRun:
     def test_a_runner_that_is_not_installed_is_an_error(self, monkeypatch):
         monkeypatch.setattr("test_pioneer.executor.run.isolated_run.is_installed", lambda package: False)
         result = _run({"name": "api", "run": _script("a.json"), "with": "fake-runner", "isolated": True})
-        assert result.steps[0].message == "Please install fake-runner: fake_runner"
+        assert result.steps[0].message == (
+            "'fake-runner' needs the 'fake_runner' package, which is not installed here.")
 
 
 class TestStepTimeout:

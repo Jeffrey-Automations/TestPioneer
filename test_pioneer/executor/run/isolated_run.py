@@ -17,7 +17,7 @@ from test_pioneer.executor.time.deadline import Deadline
 from test_pioneer.logging.loggin_instance import step_log_check, test_pioneer_logger
 from test_pioneer.runner.adapter import RunnerAdapter
 from test_pioneer.runner.registry import find_runner, plugin_runners
-from test_pioneer.utils.package.check import is_installed
+from test_pioneer.utils.package.check import is_installed, not_installed
 from test_pioneer.variables.expansion import step_environment
 
 
@@ -40,7 +40,7 @@ def _runner(step: Mapping[str, object], enable_logging: bool) -> RunnerAdapter |
         _error(enable_logging, f"Invalid runner tag: {tag}")
         return None
     if not is_installed(adapter.package):
-        _error(enable_logging, f"Please install {adapter.name}: {adapter.package}")
+        _error(enable_logging, not_installed(adapter.name, adapter.package))
         return None
     return adapter
 

@@ -27,7 +27,7 @@
 ## 系統需求
 
 - Python 3.11 以上（CI 測試 3.11 到 3.14）
-- 安裝 TestPioneer 時會一併安裝各 Runner 套件：`je_web_runner`、`je_api_testka`、`je_load_density` 與 `automation-file`，以及 `psutil` 與 `pyyaml`
+- 安裝 TestPioneer 時會一併安裝各 Runner 套件：`je_web_runner`、`je_api_testka`、`je_load_density` 與 `automation-file`，以及 `psutil` 與 `pyyaml`。從 1.0 版起，單純安裝不再附帶這些套件：請用 extra 指定要用的 Runner，現在就可以這樣寫
 - `gui-runner` 與螢幕錄影需要 `gui` extra，會加裝 `je_auto_control`
 
 ## 安裝
@@ -36,10 +36,12 @@
 pip install test_pioneer
 ```
 
-包含 GUI 自動化支援：
+在 1.0 版之前，這會附帶上述四個 Runner 套件。先指定要用的 Runner，屆時就不受影響：
 
 ```bash
-pip install test_pioneer[gui]
+pip install "test_pioneer[all]"        # web、api、load 與 file
+pip install "test_pioneer[web,api]"    # 只裝會用到的
+pip install "test_pioneer[all,gui]"    # 再加上 GUI 自動化與螢幕錄影
 ```
 
 ## 快速開始
@@ -218,7 +220,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - run: pip install test_pioneer
+      - run: pip install "test_pioneer[all]"
       - name: Validate the workflow
         run: python -m test_pioneer validate tests/test.yaml
       - name: Run the workflow
@@ -261,7 +263,7 @@ create_template_dir()
 | 每個 Runner 都正常結束，執行卻是 `failed` | 有 Runner 在自己的報告中記錄了失敗的測試。HTML 報告會列出它；原始檔在 `artifacts/<run-id>/runners/` 下。 |
 | 警告 `artifact pattern ... matched no file written by this runner` | 腳本沒有寫出步驟在 `artifacts:` 所列的檔案：最後一個動作不是 `*_generate_json_report`、路徑不同，或（Web 與 GUI Runner）沒有用 `WR_set_record_enable` / `AC_set_record_enable` 開啟記錄。 |
 | 測試失敗了，CI 工作卻沒有失敗 | 工作使用的是 `-e`，它一律以狀態碼 0 結束。請改用 `run`。 |
-| 回報 `gui-runner` 未安裝 | 安裝額外套件：`pip install test_pioneer[gui]`。 |
+| 回報某個 Runner 未安裝 | 安裝訊息中指出的 extra，例如 `pip install test_pioneer[gui]`。 |
 | `start_site` 失敗，或 API 測試連不上 | `python` 不在 `PATH` 中（在 `open_program` 改用 `python3` 或完整路徑），或 8765 埠已被占用。 |
 
 ## 流程參考

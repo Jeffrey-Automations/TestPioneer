@@ -136,7 +136,7 @@ class TestOnlyTheUsedRunnerIsImported:
             selected = select_with_runner({"with": "web-runner"}, True)
 
         assert selected == (False, None)
-        assert "Please install web-runner: je_web_runner" in caplog.text
+        assert "pip install test_pioneer[web]" in caplog.text
 
     def test_a_package_the_runner_needs_and_lacks_is_an_error_of_its_own(self, tmp_path, monkeypatch):
         (tmp_path / "je_web_runner.py").write_text("import no_such_dependency\n", encoding="utf-8")

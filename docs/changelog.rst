@@ -6,6 +6,10 @@ Unreleased
 
 - A failed action of a ``run`` or ``run_folder`` step fails the run. It used to be noticed only when the
   script wrote a report (:doc:`migration`)
+- One extra per runner: ``web``, ``api``, ``load``, ``file``, ``gui``, and ``all`` for the first four. From version
+  1.0 on, an installation without extras will bring no runner (:doc:`runners`)
+- A step imports only the runner it uses, and names the extra to install when its package is missing
+- An ``artifacts`` pattern with a drive letter is refused on every system
 - Time limits: ``timeout`` for a step and for the whole workflow (:doc:`step-types`)
 - ``wait_for`` waits until a URL, a port or a file is ready
 - ``continue_on_error`` and ``always_run`` decide what a failed step does to the ones after it

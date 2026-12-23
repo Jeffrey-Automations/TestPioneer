@@ -20,7 +20,7 @@ from test_pioneer.logging.loggin_instance import step_log_check, test_pioneer_lo
 from test_pioneer.models.result import RunResult
 from test_pioneer.process.process_manager import process_manager_instance
 from test_pioneer.utils.exception.exceptions import YamlException
-from test_pioneer.utils.package.check import is_installed
+from test_pioneer.utils.package.check import is_installed, not_installed
 from test_pioneer.variables.expansion import expand_workflow
 from test_pioneer.variables.secrets import masked
 
@@ -84,9 +84,16 @@ def _validate_steps(steps: Sequence[Mapping[str, object]], enable_logging: bool)
     return True
 
 
-def _setup_recorder(yaml_data: Mapping[str, object]) -> Recorder | None:
-    """Start the recorder when the workflow asks for one and je_auto_control is available."""
-    if not is_installed(package_name="je_auto_control"):
+def _setup_recorder(yaml_data: Mapping[str, object], session: RunSession) -> Recorder | None:
+    """Start the recorder when the workflow asks for one and je_auto_control is available.
+
+    The package is imported for no other workflow: it brings the desktop libraries along, which
+    may not load on a machine without a screen.
+    """
+    if yaml_data.get("recording_path") is None:
+        return None
+    if not is_installed("je_auto_control"):
+        session.log("warning", not_installed("recording_path", "je_auto_control"))
         return None
     try:
         from test_pioneer.executor.test_recorder.video_recoder import set_recorder
@@ -170,7 +177,7 @@ def _execute(plan: WorkflowPlan, options: RunOptions, workflow: str | None) -> R
         with session:
             for name in plan.left_out:
                 session.log("info", f"Step {name!r} is left out by its tags")
-            recorder = _setup_recorder(yaml_data)
+            recorder = _setup_recorder(yaml_data, session)
             _run_workflow(yaml_data, enable_logging, session)
     finally:
         _stop_recorder(recorder)

@@ -96,7 +96,7 @@ that result, and one consolidated report (JSON, HTML, optional JUnit XML and Mar
   - the same contract is published as a JSON Schema, `schema/testpioneer.schema.json`.
 - **PyPI packages**: `test_pioneer` (stable) and `test_pioneer_dev` (dev channel), both published by CI.
   - Stable: a push to `main` runs `publish.yml`, which bumps `pyproject.toml`, tags and uploads.
-  - Dev: the `publish-dev` job of `ci.yml` runs after `lint`, `unit-test` and `integration-test` on a push
+  - Dev: the `publish-dev` job of `ci.yml` runs after `lint`, `engine`, `unit-test` and `integration-test` on a push
     to `dev` (never on `main`, a pull request or the schedule). It builds from `dev.toml` and uploads
     when the commit is still the tip of `dev` and the wheel differs from the newest published one.
     `scripts/dev_release.py` takes the version from PyPI (newest release plus one patch), so nothing
@@ -229,8 +229,8 @@ the step and the run `failed`.
      from an extra, and `report=` with the reader of its report format. A runner with another
      command line implements `RunnerAdapter` itself.
   2. Nothing to import: `_load_runner` (`executor/run/utils.py`) takes the package from the table.
-  3. Declare the dependency in `pyproject.toml` and `dev.toml` (in `dependencies`, or in an extra
-     like `gui`).
+  3. Declare the dependency in `pyproject.toml` and `dev.toml` as an extra of its own (and in `all`),
+     and name the extra in `EXTRAS` (`utils/package/check.py`).
   4. Bump `SCHEMA_VERSION` and regenerate the published schema, as for a step type.
   5. Extend `test/test_run_utils.py` and `test/test_parallel_run.py`.
 - **New runner report format**: implement `ReportReader.read(directory)` in `report/readers.py`
@@ -253,7 +253,9 @@ the step and the run `failed`.
 ## 6. Cross-project boundaries
 
 - **Declared dependencies** (`pyproject.toml`): `je_web_runner`, `je_load_density`, `je_api_testka`,
-  `automation-file`, `psutil`, `pyyaml`. The optional extra `gui` adds `je_auto_control`.
+  `automation-file`, `psutil`, `pyyaml`. The extras `web`, `api`, `load` and
+  `file` name one runner package each, `all` those four, and `gui` adds `je_auto_control`. The engine
+  itself needs only `psutil` and `pyyaml`; version 1.0 makes the runners optional (`progress.md` #22).
 - **In-process imports**:
   - `execute_action` (for `run`) and `execute_files` (for `run_folder`) from `je_web_runner`,
     `je_api_testka`, `je_load_density` and `automation_file` in `executor/run/utils.py`;
@@ -356,7 +358,7 @@ the step and the run `failed`.
 - A report file name or format, or a record field that a report reader uses, changes.
 - A sibling package's entry point that TestPioneer depends on changes: `execute_action`,
   `execute_files`, `--execute_file`, `download_file`, `unzip_all`, `RecordingThread`.
-- The dependency list or the `gui` extra changes.
+- The dependency list or an extra changes.
 - A §6 contract with PyBreeze changes.
 - A CLAUDE.md section referenced in §7 is renamed or its rule changes.
 - Refresh the "Last verified" line whenever this file is re-checked against HEAD.

@@ -29,17 +29,20 @@ Install the base package:
 
    pip install test_pioneer
 
-With GUI automation support:
+Until version 1.0 this brings the web, API, load and file runners. From then on a plain
+installation will hold only the engine, so name what you use, which already works:
 
 .. code-block:: bash
 
-   pip install test_pioneer[gui]
+   pip install "test_pioneer[all]"        # web, api, load and file
+   pip install "test_pioneer[web,api]"    # only the ones you use
+   pip install "test_pioneer[all,gui]"    # GUI automation and screen recording too
 
 Quick Start
 -----------
 
 One complete example: a workflow that starts a small web site, tests it with the API runner,
-then runs an API script and a load test in parallel. It needs only ``pip install test_pioneer``;
+then runs an API script and a load test in parallel. It needs only ``pip install "test_pioneer[all]"``;
 no browser and no external service.
 
 1. Project Layout
@@ -266,7 +269,7 @@ A run that passed leaves nothing under ``artifacts/``. ``--keep_artifacts always
          - uses: actions/setup-python@v7
            with:
              python-version: "3.12"
-         - run: pip install test_pioneer
+         - run: pip install "test_pioneer[all]"
          - name: Validate the workflow
            run: python -m test_pioneer validate tests/test.yaml
          - name: Run the workflow
@@ -327,8 +330,8 @@ A starter ``.TestPioneer`` directory with a sample YAML file is created with:
        recording was not switched on with ``WR_set_record_enable`` / ``AC_set_record_enable``.
    * - A failed test does not fail the CI job
      - The job uses ``-e``, which always exits with status 0. Use ``run``.
-   * - ``gui-runner`` is reported as not installed
-     - Install the extra: ``pip install test_pioneer[gui]``.
+   * - A runner is reported as not installed
+     - Install the extra that the message names, such as ``pip install test_pioneer[gui]``.
    * - ``start_site`` fails, or the API tests cannot connect
      - ``python`` is not on the ``PATH`` (use ``python3`` or a full path in ``open_program``), or
        port 8765 is taken.

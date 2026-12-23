@@ -85,18 +85,50 @@ Such a runner is always a sub-process, also in ``run`` and ``run_folder`` steps.
 only the built-in runners. A runner that cannot be loaded, or that uses the name of another one,
 is left out with a message on the console, or in the ``pioneer_log`` file when there is one.
 
-GUI Runner
-----------
+Installing Runners
+------------------
 
-The ``gui-runner`` requires an additional dependency that is not installed by default.
-Install it via:
+Each runner has an extra that installs its package:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 20 40 40
+
+   * - Extra
+     - Package
+     - For
+   * - ``web``
+     - ``je_web_runner``
+     - ``web-runner``
+   * - ``api``
+     - ``je_api_testka``
+     - ``api-runner``
+   * - ``load``
+     - ``je_load_density``
+     - ``load-runner``
+   * - ``file``
+     - ``automation-file``
+     - ``file-runner``, ``download_file`` and ``unzip_zipfile``
+   * - ``gui``
+     - ``je_auto_control``
+     - ``gui-runner`` and ``recording_path``
+   * - ``all``
+     - All of them but ``je_auto_control``
+     - What an installation without extras brings until version 1.0
 
 .. code-block:: bash
 
-   pip install test_pioneer[gui]
+   pip install "test_pioneer[web,api]"
 
-This installs the ``je_auto_control`` package which provides desktop automation
-capabilities including mouse/keyboard control and screen recording.
+A step imports only the runner it uses. When a package is missing, the step fails with the extra
+to install, and ``validate`` says so before the run. Checking workflows needs no runner at all.
+
+.. note::
+
+   From version 1.0 on, ``pip install test_pioneer`` will install no runner. Four packages bring
+   about 70 others along, which a machine that only validates workflows, or uses one runner, has
+   no use for. Workflows and commands stay the same: change the installation to
+   ``test_pioneer[all]``, or to the extras you use, at any time before that.
 
 .. note::
 

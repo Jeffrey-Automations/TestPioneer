@@ -291,13 +291,13 @@ What the first round left open, in the order it is built. `progress.md` has the 
 ### Phase 6 — Results that can be trusted
 
 - [x] A failed action of an in-process `run` or `run_folder` step fails the run.
-- [ ] Unit tests on Linux and macOS as well as Windows.
-- [ ] Linting, typing and security checks in CI.
+- [x] Unit tests on Linux and macOS as well as Windows.
+- [x] Linting, typing and security checks in CI.
 
 ### Phase 7 — A light installation
 
-- [ ] One extra per runner, and `all`; a step imports only the runner it uses.
-- [ ] Announce that version 1.0 installs no runner by default.
+- [x] One extra per runner, and `all`; a step imports only the runner it uses.
+- [x] Announce that version 1.0 installs no runner by default.
 
 ### Phase 8 — Flow control (schema 1.4)
 

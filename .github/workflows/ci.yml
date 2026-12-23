@@ -41,6 +41,34 @@ jobs:
       - name: Bandit
         run: bandit -c pyproject.toml -r test_pioneer scripts
 
+  engine:
+    # What version 1.0 installs without extras: the runner packages must not be needed to check a workflow.
+    name: Engine without the runners
+    runs-on: ubuntu-latest
+    timeout-minutes: 15  # about 3x the slowest recent run, at least 15
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install the engine only
+        run: |
+          python -m pip install --upgrade pip
+          pip install psutil pyyaml
+          pip install --no-deps -e .
+
+      - name: Validate a workflow and run one that needs no runner
+        run: |
+          python -m test_pioneer validate test/unit_test/parallel_run/test_parallel_run.yml
+          printf 'jobs:\n  steps:\n    - name: pause\n      wait: 1\n' > engine.yml
+          python -m test_pioneer run engine.yml
+
   unit-test:
     # Every Python version on Windows; the oldest and the newest on Linux, the newest on macOS.
     name: Unit Tests (Python ${{ matrix.python-version }}${{ matrix.system }})
@@ -153,7 +181,7 @@ jobs:
     # scripts/dev_release.py picks the version from PyPI, so nothing is committed back.
     # This workflow also runs for main; the condition below keeps this job off it.
     name: Publish test_pioneer_dev to PyPI
-    needs: [lint, unit-test, integration-test]
+    needs: [lint, engine, unit-test, integration-test]
     if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
     runs-on: ubuntu-latest
     timeout-minutes: 15  # about 3x the slowest recent run, at least 15

@@ -27,7 +27,7 @@ A YAML-driven automation test framework for CI/CD pipelines, supporting GUI, Web
 ## Requirements
 
 - Python 3.11 or newer (3.11 to 3.14 are tested in CI)
-- The runner packages are installed with TestPioneer: `je_web_runner`, `je_api_testka`, `je_load_density` and `automation-file`, together with `psutil` and `pyyaml`
+- The runner packages are installed with TestPioneer: `je_web_runner`, `je_api_testka`, `je_load_density` and `automation-file`, together with `psutil` and `pyyaml`. From version 1.0 on a plain installation will not bring them: name the ones you use as extras, which already works
 - `gui-runner` and screen recording need the `gui` extra, which adds `je_auto_control`
 
 ## Installation
@@ -36,10 +36,12 @@ A YAML-driven automation test framework for CI/CD pipelines, supporting GUI, Web
 pip install test_pioneer
 ```
 
-With GUI automation support:
+Until version 1.0 this brings the four runner packages above. Name what you use, and nothing changes for you then:
 
 ```bash
-pip install test_pioneer[gui]
+pip install "test_pioneer[all]"        # web, api, load and file
+pip install "test_pioneer[web,api]"    # only the ones you use
+pip install "test_pioneer[all,gui]"    # GUI automation and screen recording too
 ```
 
 ## Quick Start
@@ -218,7 +220,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - run: pip install test_pioneer
+      - run: pip install "test_pioneer[all]"
       - name: Validate the workflow
         run: python -m test_pioneer validate tests/test.yaml
       - name: Run the workflow
@@ -261,7 +263,7 @@ create_template_dir()
 | The run is `failed` although every runner exited normally | A runner recorded a failed test in its report. The HTML report lists it; the raw file is under `artifacts/<run-id>/runners/`. |
 | Warning `artifact pattern ... matched no file written by this runner` | The script did not write the file that the step names under `artifacts:`: its last action is not a `*_generate_json_report`, the path is a different one, or (web and GUI runners) recording was not switched on with `WR_set_record_enable` / `AC_set_record_enable`. |
 | A failed test does not fail the CI job | The job uses `-e`, which always exits with status 0. Use `run`. |
-| `gui-runner` is reported as not installed | Install the extra: `pip install test_pioneer[gui]`. |
+| A runner is reported as not installed | Install the extra that the message names, such as `pip install test_pioneer[gui]`. |
 | `start_site` fails, or the API tests cannot connect | `python` is not on the `PATH` (use `python3` or a full path in `open_program`), or port 8765 is taken. |
 
 ## Workflow Reference
