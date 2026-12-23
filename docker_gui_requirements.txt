@@ -1,2 +1,2 @@
 pyvirtualdisplay
-test_pioneer[gui]
+test_pioneer[all,gui]

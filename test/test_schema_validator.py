@@ -48,7 +48,7 @@ jobs:
       unzip_zipfile: true
       zip_file_path: ./downloads/asset.zip
       extract_path: ./assets/
-      password: secret
+      password: ${{ secrets.ASSET_PASSWORD || 'none' }}
 """
 
 

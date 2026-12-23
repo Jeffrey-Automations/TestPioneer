@@ -4,7 +4,9 @@ jobs:
         - name: start_site
           open_program: "python -m http.server 8765 --bind 127.0.0.1 --directory test/unit_test/site"
         - name: wait_for_site
-          wait: 3
+          wait_for:
+            port: 8765
+          timeout: 30
         - name: test parallel_run
           parallel_run:
             runners: ["api-runner", "load-runner"]
@@ -14,3 +16,4 @@ jobs:
               - ["test/unit_test/output/parallel_load_*.json"]
         - name: stop_site
           close_program: start_site
+          always_run: true

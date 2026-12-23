@@ -58,6 +58,25 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261223-20 | 2026-12-23 | Release 0.1.44 | #done #release #ci | [2026-12](2026-12.md) |
+| U-20261223-18 | 2026-12-23 | The way to version 1.0 is prepared | #done #release #ci #cli | [2026-12](2026-12.md) |
+| U-20261223-17 | 2026-12-23 | The workflow editor is merged in PyBreeze | #done #pybreeze #roadmap | [2026-12](2026-12.md) |
+| U-20261223-16 | 2026-12-23 | Documentation and READMEs written anew | #done #docs #ci | [2026-12](2026-12.md) |
+| U-20261223-15 | 2026-12-23 | One name for an API test that passed or failed | #done #bug #report | [2026-12](2026-12.md) |
+| U-20261223-14 | 2026-12-23 | HTML report laid out anew | #done #report #docs | [2026-12](2026-12.md) |
+| U-20261223-13 | 2026-12-23 | GitHub Action and pre-commit hook | #done #ci #docs | [2026-12](2026-12.md) |
+| U-20261223-12 | 2026-12-23 | Compare a run with the ones before it | #done #report #cli #docs | [2026-12](2026-12.md) |
+| U-20261223-11 | 2026-12-23 | Retry, step outputs, matrix and CLI additions | #done #schema #cli #docs | [2026-12](2026-12.md) |
+| U-20261223-10 | 2026-12-23 | One extra per runner | #done #packaging #runner #docs | [2026-12](2026-12.md) |
+| U-20261223-09 | 2026-12-23 | Linux, macOS, lint, types and security in CI | #done #ci | [2026-12](2026-12.md) |
+| U-20261223-08 | 2026-12-23 | A failed action of an in-process step fails the run | #bugfix #runner #report | [2026-12](2026-12.md) |
+| U-20261223-07 | 2026-12-23 | Workflow editor and run-with-report written in PyBreeze | #pybreeze #contract #docs | [2026-12](2026-12.md) |
+| U-20261223-06 | 2026-12-23 | Includes, tags, max_parallel, Markdown summary and runner plugins | #feature #steps #runner #report #schema | [2026-12](2026-12.md) |
+| U-20261223-05 | 2026-12-23 | Variables, env and masked secrets | #feature #security #schema | [2026-12](2026-12.md) |
+| U-20261223-04 | 2026-12-23 | Time limits, wait_for and what a failed step does | #feature #steps #schema | [2026-12](2026-12.md) |
+| U-20261223-03 | 2026-12-23 | The runners' native support is released and required | #done #deps #artifacts #docs | [2026-12](2026-12.md) |
+| U-20261223-02 | 2026-12-23 | The starter project runs as it is | #bugfix #docs | [2026-12](2026-12.md) |
+| U-20261223-01 | 2026-12-23 | Programs no longer hang, leak or hide a wrong name | #bugfix #steps | [2026-12](2026-12.md) |
 | U-20261101-01 | 2026-11-01 | Patch the dependencies named in Dependabot security alerts | #bugfix #deps #security #ci | [2026-11](2026-11.md) |
 | U-20261102-01 | 2026-11-02 | Move Pillow to 13.0.0 through je_auto_control 1.1.0 | #done #deps #security | [2026-11](2026-11.md) |
 | U-20261102-02 | 2026-11-02 | Require Python 3.11 so every install gets Pillow 13 | #done #deps #security #ci | [2026-11](2026-11.md) |
@@ -102,6 +121,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | File | Period | Entries |
 |---|---|---:|
+| [2026-12.md](2026-12.md) | 2026-12 | 19 |
 | [2026-11.md](2026-11.md) | 2026-11 | 3 |
 | [2026-10.md](2026-10.md) | 2026-10 | 23 |
 | [2026-09.md](2026-09.md) | 2026-09 | 13 |

@@ -5,11 +5,12 @@ tests start real processes without needing a browser or a server.
 """
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 from test_pioneer import RunOptions, execute_yaml
-from test_pioneer.executor.run import parallel_run as parallel_run_module
+from test_pioneer.executor.run import runner_process
 from test_pioneer.executor.run.parallel_run import parallel_run
 from test_pioneer.models.result import Status
 from test_pioneer.runner import registry
@@ -35,15 +36,15 @@ sys.exit(plan.get("exit", 0))
 
 @pytest.fixture(autouse=True)
 def fake_runner(tmp_path_factory, monkeypatch):
-    """Register ``fake-runner`` and put its package on the import path of the sub-processes."""
+    """Register ``fake-runner`` and put its package on the import path, here and in the sub-processes."""
     package = tmp_path_factory.mktemp("packages") / "fake_runner"
     package.mkdir()
     (package / "__init__.py").write_text("", encoding="utf-8")
     (package / "__main__.py").write_text(FAKE_RUNNER, encoding="utf-8")
+    monkeypatch.syspath_prepend(package.parent)
     monkeypatch.setenv("PYTHONPATH", str(package.parent))
     monkeypatch.setattr(registry, "RUNNERS", {
         **registry.RUNNERS, "fake-runner": ModuleRunner("fake-runner", "fake_runner")})
-    monkeypatch.setitem(parallel_run_module._BASE_RUNNER_COMMANDS, "fake-runner", "fake_runner")
 
 
 def _script(name: str, **plan) -> str:
@@ -173,7 +174,7 @@ class TestInterruption:
 
         text = _workflow(_script("slow.json", sleep=60))
         options = RunOptions(run_id="r1")
-        monkeypatch.setattr(parallel_run_module.time, "sleep", interrupt)
+        monkeypatch.setattr(runner_process, "time", SimpleNamespace(sleep=interrupt))
         with pytest.raises(KeyboardInterrupt):
             execute_yaml(text, "String", options)
         manifest = _manifest("r1")

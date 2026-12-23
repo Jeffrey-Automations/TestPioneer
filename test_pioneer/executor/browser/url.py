@@ -1,9 +1,10 @@
 import webbrowser
+from collections.abc import Mapping
 
 from test_pioneer.logging.loggin_instance import step_log_check, test_pioneer_logger
 
 
-def open_url(step: dict, enable_logging: bool = False) -> bool:
+def open_url(step: Mapping[str, object], enable_logging: bool = False) -> bool:
     """
     Open a URL using Python's webbrowser module.
     使用 Python 的 webbrowser 模組開啟網址。
@@ -49,7 +50,7 @@ def open_url(step: dict, enable_logging: bool = False) -> bool:
         }
 
         method_key = step.get("url_open_method", "open")  # 預設使用 "open"
-        url_open_method = method_map.get(method_key)
+        url_open_method = method_map.get(method_key) if isinstance(method_key, str) else None
 
         if url_open_method is None:
             # Log error if method is invalid
@@ -66,7 +67,7 @@ def open_url(step: dict, enable_logging: bool = False) -> bool:
         # 執行對應的開啟方式
         url_open_method(url=url)
 
-    except Exception as error:
+    except (webbrowser.Error, OSError) as error:
         # Log exception if occurs
         # 若發生例外，記錄錯誤
         step_log_check(

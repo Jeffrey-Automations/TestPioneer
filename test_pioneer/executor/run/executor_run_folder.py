@@ -1,12 +1,15 @@
 import os
+from collections.abc import Mapping
 from pathlib import Path
 
 from test_pioneer.artifacts.session import in_process_runner
+from test_pioneer.executor.run.isolated_run import run_isolated, runs_isolated
 from test_pioneer.executor.run.utils import select_with_runner
 from test_pioneer.logging.loggin_instance import step_log_check, test_pioneer_logger
+from test_pioneer.variables.expansion import step_environment
 
 
-def run_folder(step: dict, enable_logging: bool = False, mode: str = "run_folder") -> bool:
+def run_folder(step: Mapping[str, object], enable_logging: bool = False, mode: str = "run_folder") -> bool:
     """
     Run all JSON files inside a specified folder using a selected runner.
     使用指定的 runner 執行資料夾中的所有 JSON 檔案。
@@ -23,12 +26,14 @@ def run_folder(step: dict, enable_logging: bool = False, mode: str = "run_folder
               成功回傳 True，失敗回傳 False。
     """
 
+    if runs_isolated(step):
+        return run_isolated(step, "run_folder", enable_logging)
+
     # Select runner with validation
     # 選擇 runner 並檢查是否有效
-    check_with_data = select_with_runner(step, enable_logging=enable_logging, mode=mode)
-    if not check_with_data[0]:
+    selected, execute_with = select_with_runner(step, enable_logging=enable_logging, mode=mode)
+    if not selected or execute_with is None:
         return False
-    execute_with = check_with_data[1]
 
     # Get folder path
     # 取得資料夾路徑
@@ -72,6 +77,7 @@ def run_folder(step: dict, enable_logging: bool = False, mode: str = "run_folder
 
     # Execute runner with JSON files
     # 使用 runner 執行 JSON 檔案
-    with in_process_runner(runner=str(step.get("with")), script=folder_path, artifacts=step.get("artifacts")):
+    with in_process_runner(runner=str(step.get("with")), script=folder_path, artifacts=step.get("artifacts"),
+                           environment=step_environment(step)):
         execute_with([str(path) for path in sorted(json_files)])
     return True

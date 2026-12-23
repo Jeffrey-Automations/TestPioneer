@@ -1,0 +1,9 @@
+/* The theme keeps every table cell on one line, which cuts the last column off. */
+.wy-table-responsive table td,
+.wy-table-responsive table th {
+  white-space: normal;
+}
+
+.wy-table-responsive table {
+  width: 100%;
+}

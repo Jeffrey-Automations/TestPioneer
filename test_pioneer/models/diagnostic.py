@@ -6,12 +6,12 @@ The schema validator, the linter and the ``validate`` command all report problem
 from __future__ import annotations
 
 from dataclasses import dataclass
-from enum import Enum
+from enum import StrEnum
 
 YamlPath = tuple[str | int, ...]
 
 
-class Severity(str, Enum):
+class Severity(StrEnum):
     """How serious a diagnostic is; only errors make a workflow invalid."""
 
     ERROR = "error"

@@ -1,178 +1,169 @@
-Consolidated Report
-===================
+Reports
+=======
 
-Each runner has its own report format. TestPioneer reads them, translates them into one result
-model and writes a single report for the whole run, whatever runners took part.
-
-Report Files
-------------
+Each runner writes its results in its own way. TestPioneer reads them all and writes one report for the
+whole run.
 
 .. list-table::
    :header-rows: 1
-   :widths: 35 12 53
+   :widths: 14 36 50
 
-   * - File
-     - Format
-     - Purpose
-   * - ``report/testpioneer-report.json``
-     - ``json``
-     - The canonical, machine-readable result of the run.
-   * - ``report/testpioneer-report.html``
-     - ``html``
-     - The same data for people: one self-contained page with the steps, every runner execution,
-       its recorded tests and links to its artifacts.
-   * - ``report/testpioneer-junit.xml``
-     - ``junit``
-     - JUnit XML for CI systems that display test results. Not written by default.
+   * - Format
+     - File in ``report/``
+     - For
+   * - ``html``
+     - ``testpioneer-report.html``
+     - People. Written by default.
+   * - ``json``
+     - ``testpioneer-report.json``
+     - Programs, and ``compare``. Written by default.
+   * - ``junit``
+     - ``testpioneer-junit.xml``
+     - CI systems that show test results
+   * - ``markdown``
+     - ``testpioneer-summary.md``
+     - The page of a CI job, or a comment
 
-``json`` and ``html`` are written after every run, into ``report`` below the working directory,
-and replace the files of the previous run. Change this in the workflow:
+The files replace those of the run before. Choose the formats and the directory in the workflow:
 
 .. code-block:: yaml
 
-   report_path: "build/report"            # default: report
-   report_formats: [json, html, junit]    # default: [json, html]; [] writes no report
-   jobs:
-     steps:
-       - name: run_api_test
-         run: tests/api_test.json
-         with: api-runner
+   report_path: build/report
+   report_formats: [json, html, junit]      # [] writes no report
 
-or for one run, which takes precedence over the workflow:
+or for one run, on the command line or in Python:
 
 .. code-block:: bash
 
-   python -m test_pioneer run tests/test.yaml --report_path build/report --report_formats json,html,junit
+   python -m test_pioneer run tests/test.yaml --report_path build/report --report_formats json,junit
    python -m test_pioneer run tests/test.yaml --report_formats none
 
 .. code-block:: python
 
-   from test_pioneer import RunOptions, execute_yaml
+   execute_yaml("tests/test.yaml", options=RunOptions(report_formats=["junit"]))
 
-   result = execute_yaml("tests/test.yaml", options=RunOptions(report_formats=["junit"]))
-   print(result.reports)
+A report that cannot be written never changes the outcome of the run; the problem becomes one of its
+``warnings``.
 
-A report that cannot be written never changes the outcome of the run; the problem is added to
-``warnings`` in the result.
+The HTML Report
+---------------
 
-Getting a Runner's Report into the Run
---------------------------------------
+.. image:: images/report.png
+   :alt: The report of a failed run: the outcome in a sentence, a strip of the steps by time, the
+         failed request with its message, and the table of steps.
 
-A runner's report is read from the artifact directory of its execution (:doc:`artifacts`). The
-runner packages do not write there by themselves yet: a script names its report file, and the
-file is created relative to the working directory. So a step declares what its runner writes,
-and TestPioneer copies those files into the artifact directory when the runner ends:
+The page answers the questions about a run in the order they come up:
 
-.. code-block:: yaml
+1. **Did it pass?** The outcome and one or two sentences: how many steps and recorded tests did not
+   pass, what did not run, and what passed only on a later attempt.
+2. **Where did it break, and what took the time?** A strip with one part per step, as wide as the
+   step took long. A part leads to its step.
+3. **What failed, and why?** Every failed test and step with its message, up to ten tests per runner.
+   A link leads to the runner that recorded it.
+4. **Everything else.** All steps, then one section per runner execution with its recorded tests and
+   its kept files. The section of a runner that passed is closed. A test that was recorded many times,
+   as in a load test, is one row with its number.
 
-   jobs:
-     steps:
-       - name: run_api_test
-         run: tests/api_test.json
-         with: api-runner
-         artifacts:
-           - reports/api_*.json
-           - screenshots
+"Show only what did not pass" leaves out the steps and runners that passed; a flaky step stays.
 
-       - name: parallel_tests
-         parallel_run:
-           runners: ["web-runner", "api-runner"]
-           scripts: ["tests/web.json", "tests/api.json"]
-           artifacts:
-             - ["reports/web_*.json", "screenshots"]
-             - ["reports/par_api_*.json"]
+The page follows the light or dark setting of the system, fits a phone, can be used with the keyboard
+and can be printed. Every status has a word and a sign, not only a colour.
 
-with ``tests/api_test.json`` ending in its runner's report action, for example:
+It is a single file with no script and no external resource, so it can be attached to a CI run or mailed
+as it is. The links to artifacts are relative to the page: keep ``report/`` and ``artifacts/`` side by
+side, or upload both, for them to work.
+
+Getting Single Tests into the Report
+------------------------------------
+
+TestPioneer always knows whether a script passed. For the report to list the single tests in it, end the
+script with the report action of its runner:
 
 .. code-block:: json
 
    [
      ["AT_test_api_method", {"http_method": "get", "test_url": "http://localhost:8080/users",
                              "result_check_dict": {"status_code": 200}}],
-     ["AT_generate_json_report", {"json_file_name": "reports/api_users"}]
+     ["AT_generate_json_report", {"json_file_name": "api_users"}]
    ]
-
-Rules of ``artifacts``:
-
-- A pattern is relative to the working directory and may use ``*``, ``?`` and ``**``. A folder
-  stands for every file below it.
-- For ``parallel_run`` it is a list with one list of patterns per script, in the same order.
-- Only files changed since the runner started are copied, so a report left by an earlier run is
-  never taken for this one.
-- The files are copied, not moved, to ``collected/`` in the runner's artifact directory, with
-  their relative path.
-- A pattern that is absolute or contains ``..`` is not used. That, a pattern that matches no new
-  file and a file that cannot be copied each add a warning to the result.
-- The report generators of the runners do not create folders: ``reports/`` must exist before the
-  script runs.
-
-A runner that reads ``TEST_PIONEER_ARTIFACT_DIR`` and writes its report there needs no
-``artifacts`` entry. An entry that is left in place does no harm: a pattern that the runner
-satisfied inside its own artifact directory is not reported as unmatched, so one workflow works
-with runner versions of both kinds.
-
-Reading a Runner's Report
--------------------------
-
-The web, API, load and GUI runners write a pair of files, ``<name>_success.json`` and
-``<name>_failure.json``. Every record in them becomes one **recorded test** of the runner
-execution:
 
 .. list-table::
    :header-rows: 1
-   :widths: 22 30 48
+   :widths: 18 32 50
 
    * - Runner
      - Report action
      - A test is named by
    * - ``api-runner``
      - ``AT_generate_json_report``
-     - The HTTP method and the URL.
-   * - ``web-runner``
-     - ``WR_generate_json_report``
-     - The function that was called. Recording must be on: ``WR_set_record_enable``.
-   * - ``gui-runner``
-     - ``AC_generate_json_report``
-     - The function that was called. Recording must be on: ``AC_set_record_enable``.
+     - The HTTP method and the URL
    * - ``load-runner``
      - ``LD_generate_json_report``
-     - The HTTP method and the request name.
+     - The HTTP method and the name of the request
+   * - ``web-runner``
+     - ``WR_generate_json_report``
+     - The function that was called. Switch recording on first: ``WR_set_record_enable``
+   * - ``gui-runner``
+     - ``AC_generate_json_report``
+     - The function that was called. Switch recording on first: ``AC_set_record_enable``
    * - ``file-runner``
      - None
-     - FileAutomation writes no report, so only its outcome and output are known.
+     - It writes no report, so only its outcome and output are known
 
-The parameters of web and GUI actions are left out of the test name, because they can hold text
-that was typed, such as a password.
+A relative file name is all that is needed: the runner writes the file into its artifact directory, where
+TestPioneer reads it. Parameters of web and GUI actions are left out of the names, because they can hold
+text that was typed, such as a password.
 
-This is how a failed action is noticed. The released runner packages exit with status 0 and
-raise nothing when an action of a script fails; the failure is only in their report. A runner execution whose
-report holds a failed test is ``failed``, with the message ``1 of 3 recorded test(s) failed``,
-and so are its step and the run.
+- A runner execution whose report holds a failed test is ``failed``, with a message such as
+  ``1 of 3 recorded test(s) failed``, and so are its step and the run.
+- A report that is not valid JSON, has another layout or is larger than 50 MB is not read. The runner
+  keeps its status, a warning is added, and the file stays in the artifact directory.
+- ``run`` and ``run_folder`` steps call a runner inside one process, and the runner writes everything it
+  has recorded there into each report. TestPioneer counts each record once, for the step that made it.
 
-A report that is not valid JSON, does not have the expected layout, or is larger than 50 MB is
-not read. The runner keeps the status it had, a warning is added, and the file stays in the
-artifact directory.
+.. _collecting-files:
 
-A runner package keeps one list of records per process, and its report writes the whole list.
-``run`` and ``run_folder`` steps call the runner inside the TestPioneer process, so the report
-file of a later step of the same runner also holds the records of the earlier ones. TestPioneer
-counts each record once, for the step that produced it: a report that starts with the records
-already counted adds only what follows them. A failure is therefore blamed on the step it
-happened in, and not on the later ones. If a script clears its runner's records, the next report
-does not start with the earlier records and all of it counts. The raw report file is kept as the
-runner wrote it. The entries of a ``parallel_run`` step are separate processes, so each of their
-reports holds only its own records.
+Collecting Other Files
+----------------------
 
-JSON Report
------------
+A file that a runner writes somewhere else, such as a screenshot or a report with an absolute name, is
+named by the step under ``artifacts``. It is copied into the artifact directory when the runner ends:
 
-``testpioneer-report.json`` is the result described in :doc:`artifacts`, with the recorded tests
-of each runner execution in ``cases``:
+.. code-block:: yaml
+
+   - name: api_test
+     run: tests/api_test.json
+     with: api-runner
+     artifacts:
+       - reports/api_*.json
+       - screenshots
+
+   - name: parallel_tests
+     parallel_run:
+       runners: ["web-runner", "api-runner"]
+       scripts: ["tests/web.json", "tests/api.json"]
+       artifacts:                              # one list per script
+         - ["reports/web_*.json", "screenshots"]
+         - ["reports/par_api_*.json"]
+
+- A pattern is relative to the working directory and may use ``*``, ``?`` and ``**``. A folder stands for
+  every file below it.
+- Only files changed since the runner started are copied, so a report of an earlier run is never taken
+  for this one.
+- The copies are in ``collected/`` in the artifact directory of the runner, with their relative path.
+- A pattern that is absolute or contains ``..`` is not used. That, a pattern that matches no new file and
+  a file that cannot be copied each add a warning to the result.
+
+The JSON Report
+---------------
+
+``testpioneer-report.json`` holds the result of the run that :doc:`artifacts` describes, together with
+the recorded tests, ``cases``:
 
 .. code-block:: json
 
    {
-     "format_version": "1.0",
+     "format_version": "1.1",
      "run_id": "20261008T031542Z-9f2c1a7b",
      "status": "failed",
      "summary": {"passed": 1, "failed": 1, "error": 0, "cancelled": 0, "total": 2},
@@ -187,12 +178,13 @@ of each runner execution in ``cases``:
          "message": "1 of 2 recorded test(s) failed",
          "artifact_dir": "runners/api-runner/02-parallel_tests-2",
          "report": "runners/api-runner/02-parallel_tests-2/collected/reports/par_api_failure.json",
+         "retried": false,
          "artifacts": [
            {"path": "runners/api-runner/02-parallel_tests-2/collected/reports/par_api_failure.json",
             "kind": "report", "size": 412}
          ],
          "cases": [
-           {"name": "post http://localhost:8080/login", "status": "failed",
+           {"name": "POST http://localhost:8080/login", "status": "failed",
             "message": "HTTPError('500 Server Error')"},
            {"name": "GET http://localhost:8080/users", "status": "passed", "message": null}
          ]
@@ -202,22 +194,9 @@ of each runner execution in ``cases``:
      "reports": ["report/testpioneer-report.json", "report/testpioneer-report.html"]
    }
 
-``summary`` counts runner executions and the top-level ``cases`` counts recorded tests.
-``report`` is the raw runner report the cases came from, relative to ``artifact_dir`` of the
-run; it is ``null`` when the runner's files were not kept. The steps, timing fields and the rest
-are as in the manifest, which holds the same data.
-
-HTML Report
------------
-
-``testpioneer-report.html`` shows the status of the run, counts of runner executions and recorded
-tests, the steps in order, and one block per runner execution with its message, its recorded
-tests (failures first) and links to its kept artifacts, the raw runner report among them.
-
-The page is a single file with no script and no external resource, so it can be attached to a CI
-run or mailed as it is. The artifact links are relative to the page: keep ``report/`` and
-``artifacts/`` side by side, or upload both, for them to work. Every name and message that comes
-from a workflow or a runner is escaped.
+``summary`` counts runner executions, the top-level ``cases`` recorded tests. ``report`` is the file the
+cases came from, relative to the ``artifact_dir`` of the run, or ``null`` when it was not kept. An
+execution with ``retried`` was run again (:ref:`retry`) and is in no count.
 
 JUnit XML
 ---------
@@ -229,21 +208,66 @@ JUnit XML
    * - Element
      - Content
    * - ``<testsuite>``
-     - One per runner execution, named ``<runner>: <script>``. ``timestamp`` is its start in UTC,
-       to the second and without a zone suffix.
+     - One per runner execution, named ``<runner>: <script>``, with its start in UTC as ``timestamp``.
    * - ``<testcase>``
-     - One per recorded test. A runner execution without a report is a single test named after
-       its script.
+     - One per recorded test. A runner execution without a report is one test, named after its script.
    * - ``workflow steps`` suite
-     - The steps that are not runner steps (``wait``, ``download_file``, ...), so a failed
-       download is not lost.
+     - The steps that run no script, such as ``download_file``, so that their failure is not lost.
    * - ``<failure>``, ``<error>``, ``<skipped>``
      - Status ``failed``, ``error`` and ``cancelled``.
 
-Compatibility
--------------
+Markdown Summary
+----------------
 
-- ``report/`` is new output of every run. Set ``report_formats: []`` to write nothing.
-- ``artifacts`` is a new, optional step key; a workflow without it runs as before.
-- A run can now be ``failed`` where it used to pass unnoticed: when a collected runner report
-  holds a failed test. ``python -m test_pioneer -e`` still exits with status 0 either way.
+Every step and the first 50 failed tests, with their messages shortened. GitHub Actions shows it on the
+page of the job when it is added to the file that ``GITHUB_STEP_SUMMARY`` names; the GitHub Action of this
+project does that for you (:doc:`continuous-integration`).
+
+.. _comparing-runs:
+
+Comparing Runs
+--------------
+
+``compare`` shows what changed in the newest run of a workflow since the runs before it:
+
+.. code-block:: bash
+
+   python -m test_pioneer compare history/*.json
+
+.. code-block:: text
+
+   tests/test.yaml: run 20261223T091500Z-5be0c1d2, compared with 6 earlier run(s)
+     New failures (1)
+       api_test > tests/api.json > GET http://localhost:8080/users: HTTPError('500 Server Error')
+     Flaky (1)
+       web_test > tests/web.json > click login: failed in 2 of 7 runs
+     Slower steps (1)
+       load_test: 41.3 s, usually 22.0 s
+
+It takes JSON reports and manifests in any order and sorts them by the time their runs started. The next
+run replaces the report, so copy each one to a folder first; or set ``keep_artifacts: always`` and compare
+``artifacts/*/testpioneer/manifest.json``. For CI see :ref:`ci-history`.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 20 80
+
+   * - Section
+     - Meaning
+   * - New failures
+     - Failed now, and did not fail the last time it ran, or never ran before.
+   * - Still failing
+     - Failed now and the last time it ran.
+   * - Fixed
+     - Passed now and failed the last time it ran.
+   * - Flaky
+     - The outcome changed at least twice in the runs given, or the step passed only on a later attempt
+       (:ref:`retry`).
+   * - Slower steps
+     - Took more than 1.5 times as long as the median of the runs before, and at least a second longer.
+
+- A test is recognised by its step, its script and its name. Renaming one of them makes it a new test.
+- ``--format markdown`` is for the page of a CI job, ``--format json`` for other tools.
+- ``--fail_on_new`` exits with status 1 when there is a new failure, so that a pipeline can tolerate the
+  known ones.
+- In Python, ``compare_reports(paths)`` returns the same as objects (:doc:`api-reference`).

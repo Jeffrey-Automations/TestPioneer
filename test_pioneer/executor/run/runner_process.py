@@ -1,4 +1,4 @@
-"""One runner sub-process of ``parallel_run`` and what is recorded about it.
+"""One runner sub-process and what is recorded about it, and the wait for one or several of them.
 
 Inside ``execute_yaml`` the process gets the artifact environment, writes its output to
 ``stdout.log`` and ``stderr.log`` in its artifact directory (still shown on the console), and its
@@ -10,28 +10,39 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
-from collections.abc import Mapping, Sequence
+import time
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
+from itertools import islice
 from pathlib import Path
 from typing import BinaryIO
 
+import psutil
+
 from test_pioneer.artifacts.capture import STDERR_LOG, STDOUT_LOG, LogEcho, drop_if_empty
 from test_pioneer.artifacts.session import Invocation, RunSession, current_session
+from test_pioneer.executor.run.process_manager import process_manager
+from test_pioneer.executor.time.deadline import Deadline
 from test_pioneer.logging.loggin_instance import test_pioneer_logger
 from test_pioneer.models.result import Status
+from test_pioneer.process.execute_process import kill_process_tree
+
+_POLL_SECONDS = 0.1
 
 
 @dataclass(frozen=True)
 class RunnerRequest:
-    """One entry of a ``parallel_run`` step: a runner, its script, its position and its artifacts.
+    """A runner and its script, its position in a step that has several, and its artifacts.
 
-    ``script`` and ``artifacts`` are kept as the workflow wrote them.
+    ``script`` and ``artifacts`` are kept as the workflow wrote them. ``environment`` holds the
+    variables that the step adds.
     """
 
     runner: str
     script: str
-    part: int
+    part: int | None
     artifacts: object = None
+    environment: Mapping[str, str] = field(default_factory=dict)
 
 
 @dataclass(eq=False)
@@ -73,15 +84,71 @@ class RunnerProcess:
         else:
             self.session.end(self.invocation, Status.FAILED, exit_code=code, message=f"exit code {code}")
 
-    def cancel(self) -> None:
-        """Stop a process that is still running because the wait was interrupted."""
+    def stop(self, status: Status, message: str) -> None:
+        """Stop a process that is still running, with whatever it started, and record why."""
         try:
-            self.process.terminate()
-        except OSError as error:
-            test_pioneer_logger.debug("Failed to terminate process %s: %s", self.process.pid, error)
+            kill_process_tree(self.process.pid)
+        except (OSError, psutil.Error) as error:
+            test_pioneer_logger.debug("Failed to stop process %s: %s", self.process.pid, error)
         self._release()
         if self.session is not None and self.invocation is not None:
-            self.session.end(self.invocation, Status.CANCELLED, message="interrupted")
+            self.session.end(self.invocation, status, message=message)
+
+
+def _collect_finished(running: list[RunnerProcess]) -> list[RunnerProcess]:
+    """Close the processes that have ended and return the ones that have not."""
+    still_running = []
+    for child in running:
+        child.pump()
+        if child.finished():
+            process_manager.remove_process(child.process)
+            child.close()
+        else:
+            still_running.append(child)
+    return still_running
+
+
+def _stop_all(running: list[RunnerProcess], status: Status, message: str) -> None:
+    for child in running:
+        process_manager.remove_process(child.process)
+        child.stop(status, message)
+
+
+def _start_more(children: Iterator[RunnerProcess], room: int | None) -> list[RunnerProcess]:
+    """Take up to ``room`` processes, or all of them, from ``children``."""
+    started = list(islice(children, room))
+    for child in started:
+        process_manager.add_process(child.process)
+    return started
+
+
+def wait_for_processes(children: Iterable[RunnerProcess], deadline: Deadline | None = None,
+                       limit: int | None = None) -> bool:
+    """Wait until every process has ended. False when ``deadline`` passed first; the rest is stopped.
+
+    ``children`` can start each process when it is asked for it; with a ``limit`` it is asked for
+    the next one only while fewer than that many are running.
+    """
+    source = iter(children)
+    running: list[RunnerProcess] = []
+    more = True
+    try:
+        while running or more:
+            if deadline is not None and deadline.expired():
+                _stop_all(running, Status.ERROR, deadline.message)
+                return False
+            room = None if limit is None else limit - len(running)
+            started = _start_more(source, room)
+            more = more and len(started) == room
+            running += started
+            if running:
+                time.sleep(_POLL_SECONDS)
+            running = _collect_finished(running)
+    except BaseException:
+        # The wait was interrupted: do not leave runners behind.
+        _stop_all(running, Status.CANCELLED, "interrupted")
+        raise
+    return True
 
 
 def _open_logs(directory: Path | None) -> tuple[list[BinaryIO], list[LogEcho]]:
@@ -126,11 +193,11 @@ def start_runner_process(commands: list[str], request: RunnerRequest) -> RunnerP
     """Start the runner of ``request`` with ``commands``. Raises ``OSError`` if it cannot start."""
     session = current_session()
     if session is None:
-        return RunnerProcess(_spawn(commands))
+        return RunnerProcess(_spawn(commands, {**os.environ, **request.environment} if request.environment else None))
     invocation = session.begin(request.runner, request.script, request.part, request.artifacts)
     handles, echoes = _open_logs(invocation.directory)
     try:
-        process = _spawn(commands, {**os.environ, **invocation.environment}, handles)
+        process = _spawn(commands, {**os.environ, **request.environment, **invocation.environment}, handles)
     except OSError as error:
         _close_all(handles, echoes)
         session.end(invocation, Status.ERROR, message=f"could not start: {error}")

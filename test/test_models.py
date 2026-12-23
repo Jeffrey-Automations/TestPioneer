@@ -93,7 +93,7 @@ class TestRunResult:
             {"path": "runners/web-runner/stdout.log", "kind": "log", "size": 12}]
         assert payload["steps"][0] == {
             "name": "web", "action": "run", "status": "failed", "started_at": "", "finished_at": "",
-            "duration_ms": 0, "message": "exit code 1",
+            "duration_ms": 0, "message": "exit code 1", "attempts": 1, "flaky": False,
         }
 
     def test_summary_counts_runners_by_status(self):

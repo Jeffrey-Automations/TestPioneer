@@ -1,31 +1,33 @@
 """Tests for test_pioneer.executor.pioneer_executor"""
-import pytest
 from unittest.mock import patch
 
-from test_pioneer.executor.pioneer_executor import execute_yaml, _load_yaml, _validate_steps
+import pytest
+
+from test_pioneer.executor.pioneer_executor import _validate_steps, execute_yaml
+from test_pioneer.executor.workflow_file import read_workflow
 from test_pioneer.utils.exception.exceptions import WrongInputException, YamlException
 
 
 class TestLoadYaml:
     def test_load_from_string(self):
         yaml_str = "jobs:\n  steps:\n    - name: test"
-        result = _load_yaml(yaml_str, "String")
+        result = read_workflow(yaml_str, "String")
         assert isinstance(result, dict)
         assert "jobs" in result
 
     def test_load_from_file(self, tmp_path):
         yaml_file = tmp_path / "test.yml"
         yaml_file.write_text("jobs:\n  steps:\n    - name: test", encoding="utf-8")
-        result = _load_yaml(str(yaml_file), "File")
+        result = read_workflow(str(yaml_file), "File")
         assert isinstance(result, dict)
 
     def test_load_invalid_type_raises(self):
         with pytest.raises(WrongInputException):
-            _load_yaml("some_data", "InvalidType")
+            read_workflow("some_data", "InvalidType")
 
     def test_load_non_dict_raises(self):
         with pytest.raises(YamlException, match="Not a dict"):
-            _load_yaml("- item1\n- item2", "String")
+            read_workflow("- item1\n- item2", "String")
 
 
 class TestValidateSteps:

@@ -7,13 +7,13 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
-from enum import Enum
+from datetime import UTC, datetime
+from enum import StrEnum
 
-RESULT_FORMAT_VERSION = "1.0"
+RESULT_FORMAT_VERSION = "1.1"
 
 
-class Status(str, Enum):
+class Status(StrEnum):
     """Outcome of a run, a step or a runner execution."""
 
     PASSED = "passed"
@@ -33,7 +33,7 @@ def worst_status(statuses: Iterable[Status]) -> Status:
 
 def utc_now() -> str:
     """Return the current UTC time as ISO 8601, for example ``2026-10-08T03:15:42.123Z``."""
-    return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+    return datetime.now(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
 @dataclass(frozen=True)
@@ -75,7 +75,10 @@ def count_by_status(statuses: Iterable[Status]) -> dict[str, int]:
 
 @dataclass
 class RunnerResult:  # pylint: disable=too-many-instance-attributes  # one field per report key
-    """One runner execution: a ``run`` or ``run_folder`` step, or one entry of ``parallel_run``."""
+    """One runner execution: a ``run`` or ``run_folder`` step, or one entry of ``parallel_run``.
+
+    ``retried`` marks an execution whose step was run again: a later one counts in its place.
+    """
 
     runner: str
     script: str
@@ -88,6 +91,7 @@ class RunnerResult:  # pylint: disable=too-many-instance-attributes  # one field
     message: str | None = None
     artifact_dir: str | None = None
     report: str | None = None
+    retried: bool = False
     artifacts: list[Artifact] = field(default_factory=list)
     cases: list[CaseResult] = field(default_factory=list)
 
@@ -105,6 +109,7 @@ class RunnerResult:  # pylint: disable=too-many-instance-attributes  # one field
             "message": self.message,
             "artifact_dir": self.artifact_dir,
             "report": self.report,
+            "retried": self.retried,
             "artifacts": [item.to_dict() for item in self.artifacts],
             "cases": [case.to_dict() for case in self.cases],
         }
@@ -112,7 +117,7 @@ class RunnerResult:  # pylint: disable=too-many-instance-attributes  # one field
 
 @dataclass
 class StepResult:
-    """One workflow step, whatever its type."""
+    """One workflow step, whatever its type. ``attempts`` is how often it ran."""
 
     name: str
     action: str
@@ -121,6 +126,12 @@ class StepResult:
     finished_at: str = ""
     duration_ms: int = 0
     message: str | None = None
+    attempts: int = 1
+
+    @property
+    def flaky(self) -> bool:
+        """Whether the step failed and passed when it was tried again."""
+        return self.status is Status.PASSED and self.attempts > 1
 
     def to_dict(self) -> dict[str, object]:
         """Return the JSON form."""
@@ -132,6 +143,8 @@ class StepResult:
             "finished_at": self.finished_at,
             "duration_ms": self.duration_ms,
             "message": self.message,
+            "attempts": self.attempts,
+            "flaky": self.flaky,
         }
 
 
@@ -152,13 +165,21 @@ class RunResult:  # pylint: disable=too-many-instance-attributes  # one field pe
     warnings: list[str] = field(default_factory=list)
     reports: list[str] = field(default_factory=list)
 
+    def final_runners(self) -> list[RunnerResult]:
+        """Return the runner executions that count: without those whose step was run again."""
+        return [runner for runner in self.runners if not runner.retried]
+
+    def flaky_steps(self) -> list[StepResult]:
+        """Return the steps that passed only when they were tried again."""
+        return [step for step in self.steps if step.flaky]
+
     def summary(self) -> dict[str, int]:
         """Count the runner executions by status, plus their total."""
-        return count_by_status(runner.status for runner in self.runners)
+        return count_by_status(runner.status for runner in self.final_runners())
 
     def case_summary(self) -> dict[str, int]:
         """Count the tests that the runners recorded in their own reports."""
-        return count_by_status(case.status for runner in self.runners for case in runner.cases)
+        return count_by_status(case.status for runner in self.final_runners() for case in runner.cases)
 
     def to_dict(self) -> dict[str, object]:
         """Return the JSON form written to the manifest and the merged report."""

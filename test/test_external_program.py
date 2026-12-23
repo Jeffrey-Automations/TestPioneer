@@ -1,7 +1,9 @@
 """Tests for test_pioneer.executor.program.external_program"""
-from unittest.mock import patch, MagicMock
+from unittest.mock import MagicMock, patch
 
-from test_pioneer.executor.program.external_program import open_program, close_program
+import pytest
+
+from test_pioneer.executor.program.external_program import close_program, open_program
 from test_pioneer.process.process_manager import process_manager_instance
 
 
@@ -29,8 +31,16 @@ class TestOpenProgram:
         }
         result = open_program(step, name="test_notepad2")
         assert result is True
-        assert mock_ep.redirect_stdout == "stdout.log"
-        assert mock_ep.redirect_stderr == "stderr.log"
+        mock_ep_class.assert_called_once_with(
+            redirect_stdout="stdout.log", redirect_stderr="stderr.log", environment={})
+        mock_ep.start_process.assert_called_once_with("notepad.exe")
+
+    @patch("test_pioneer.executor.program.external_program.ExecuteProcess")
+    def test_a_program_that_cannot_start_does_not_keep_its_name(self, mock_ep_class):
+        mock_ep_class.return_value.start_process.side_effect = FileNotFoundError("absent")
+        with pytest.raises(FileNotFoundError):
+            open_program({"open_program": "absent"}, name="server")
+        assert "server" not in process_manager_instance.process_dict
 
     @patch("test_pioneer.executor.program.external_program.ExecuteProcess")
     def test_a_name_that_is_still_open_is_not_opened_again(self, mock_ep_class):
@@ -68,7 +78,7 @@ class TestCloseProgram:
 
     def test_close_program_not_found(self):
         result = close_program({"close_program": "nonexistent"})
-        assert result is True  # close_program always returns True
+        assert result is False
 
     def test_non_string_returns_false(self):
         result = close_program({"close_program": 123})

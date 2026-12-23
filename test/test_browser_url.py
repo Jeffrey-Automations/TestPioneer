@@ -1,4 +1,5 @@
 """Tests for test_pioneer.executor.browser.url"""
+import webbrowser
 from unittest.mock import patch
 
 from test_pioneer.executor.browser.url import open_url
@@ -40,7 +41,6 @@ class TestOpenUrl:
             assert result is False
 
     def test_exception_returns_false(self):
-        with patch("test_pioneer.executor.browser.url.webbrowser") as mock_wb:
-            mock_wb.open.side_effect = Exception("browser error")
+        with patch("test_pioneer.executor.browser.url.webbrowser.open", side_effect=webbrowser.Error("no browser")):
             result = open_url({"open_url": "https://example.com"})
             assert result is False

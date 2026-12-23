@@ -1,8 +1,11 @@
+from collections.abc import Mapping
+
 from je_auto_control import RecordingThread
+
 from test_pioneer.utils.exception.exceptions import ExecutorException
 
 
-def set_recorder(yaml_data: dict) -> tuple[bool, RecordingThread] | tuple[bool, None]:
+def set_recorder(yaml_data: Mapping[str, object]) -> tuple[bool, RecordingThread] | tuple[bool, None]:
     """
     Set up a recording thread if 'recording_path' is provided in yaml_data.
     如果 yaml_data 中提供了 'recording_path'，則建立並啟動錄影執行緒。

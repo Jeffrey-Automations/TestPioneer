@@ -4,9 +4,7 @@ import sys
 import tempfile
 from unittest.mock import MagicMock
 
-# Mock automation_file before importing the module under test
-mock_automation_file = MagicMock()
-sys.modules["automation_file"] = mock_automation_file
+import pytest
 
 from test_pioneer.executor.file.file_processing import download_single_file, unzip_zipfile
 
@@ -14,11 +12,17 @@ from test_pioneer.executor.file.file_processing import download_single_file, unz
 _TEST_ZIP_SECRET = secrets.token_hex(8)
 _TEST_EXTRACT_DIR = tempfile.gettempdir()
 
+mock_automation_file = MagicMock()
+
+
+@pytest.fixture(autouse=True)
+def replace_automation_file(monkeypatch):
+    """Put the mock in place of the package, for the length of one test only."""
+    mock_automation_file.reset_mock()
+    monkeypatch.setitem(sys.modules, "automation_file", mock_automation_file)
+
 
 class TestDownloadSingleFile:
-    def setup_method(self):
-        mock_automation_file.reset_mock()
-
     def test_valid_download(self):
         step = {"download_file": "https://example.com/f.zip", "file_path": "f.zip"}
         result = download_single_file(step)
@@ -51,9 +55,6 @@ class TestDownloadSingleFile:
 
 
 class TestUnzipZipfile:
-    def setup_method(self):
-        mock_automation_file.reset_mock()
-
     def test_valid_unzip(self):
         step = {"zip_file_path": "test.zip"}
         result = unzip_zipfile(step)
@@ -65,7 +66,7 @@ class TestUnzipZipfile:
         result = unzip_zipfile(step)
         assert result is True
         mock_automation_file.unzip_all.assert_called_once_with(
-            zip_file_path="test.zip", password=_TEST_ZIP_SECRET, extract_path=_TEST_EXTRACT_DIR
+            zip_file_path="test.zip", password=_TEST_ZIP_SECRET.encode("utf-8"), extract_path=_TEST_EXTRACT_DIR
         )
 
     def test_missing_zip_path_returns_false(self):

@@ -6,7 +6,7 @@ import pytest
 
 from test_pioneer import lint_yaml
 from test_pioneer.models.diagnostic import Severity
-from test_pioneer.project.template.template import template_1_str
+from test_pioneer.project.template.template import workflow_template
 from test_pioneer.validation import LintOptions
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -36,7 +36,7 @@ def _codes(text: str, options: LintOptions = NO_FILES) -> list:
 
 class TestCleanWorkflows:
     def test_project_template_has_no_problem(self):
-        assert _lint(template_1_str) == ()
+        assert _lint(workflow_template(".TestPioneer")) == ()
 
     @pytest.mark.parametrize("workflow", [
         "docker_gui_test/test_run_multi_time.yml",
@@ -203,7 +203,9 @@ class TestRunnerPackages:
     def test_missing_core_package_in_parallel_run(self, _installed):
         body = "    - name: a\n      parallel_run:\n        runners: [api-runner]\n        scripts: [a.json]\n"
         (problem,) = _lint(_steps(body))
-        assert problem.message == "'api-runner' needs the 'je_api_testka' package, which is not installed here."
+        assert problem.message == (
+            "'api-runner' needs the 'je_api_testka' package, which is not installed here."
+            " Install it with: pip install test_pioneer[api]")
         assert problem.path == ("jobs", "steps", 0, "parallel_run", "runners", 0)
 
     @patch(INSTALLED, return_value=False)

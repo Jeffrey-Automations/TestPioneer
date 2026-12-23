@@ -264,14 +264,16 @@ Keep the existing English/Traditional Chinese/Simplified Chinese README structur
 
 The engine side of this phase is in place: `load_yaml()`, `validate_yaml()`, `lint_yaml()` and
 `get_yaml_schema()`, `validate --format json`, the published schema, the run result and the report
-files. The editor and the workspace themselves are built in PyBreeze (`progress.md` #9).
+files. The editor and the workspace themselves are in PyBreeze, since its pull request #190
+(U-20261223-17): completion, hover and diagnostics for workflows, "Validate", and "Run with
+report" in its report viewer. The workflow stays a text file there, so nothing rewrites its YAML.
 
-- [ ] Build YAML editor around the schema.
-- [ ] Add completion and inline diagnostics.
-- [ ] Add run controls/status.
-- [ ] Add artifact/report viewer.
-- [ ] Add UI integration tests.
-- [ ] Ensure YAML round-trip compatibility.
+- [x] Build YAML editor around the schema.
+- [x] Add completion and inline diagnostics.
+- [x] Add run controls/status.
+- [x] Add artifact/report viewer.
+- [x] Add UI integration tests.
+- [x] Ensure YAML round-trip compatibility.
 
 ### Phase 5 — Documentation
 
@@ -281,6 +283,38 @@ files. The editor and the workspace themselves are built in PyBreeze (`progress.
 - [x] Document merged report format.
 - [x] Add migration/compatibility notes.
 - [x] Synchronize Traditional Chinese and Simplified Chinese README content.
+
+## Second round
+
+What the first round left open, in the order it is built. `progress.md` has the open items.
+
+### Phase 6 — Results that can be trusted
+
+- [x] A failed action of an in-process `run` or `run_folder` step fails the run.
+- [x] Unit tests on Linux and macOS as well as Windows.
+- [x] Linting, typing and security checks in CI.
+
+### Phase 7 — A light installation
+
+- [x] One extra per runner, and `all`; a step imports only the runner it uses.
+- [x] Announce that version 1.0 installs no runner by default.
+
+### Phase 8 — Flow control (schema 1.4)
+
+- [x] `retry`, with the step marked as flaky when a later attempt passes.
+- [x] Values that a step hands to the steps after it.
+- [x] `matrix`: one step, run once per set of variables.
+- [x] CLI: several workflow files in one call, `init`, `run --dry_run`.
+
+### Phase 9 — Run history
+
+- [x] Compare a run with the ones before it: new failures, flaky tests, slower steps.
+
+### Phase 10 — CI ecosystem
+
+- [x] A GitHub Action and a pre-commit hook for `validate`.
+
+Not planned: a GUI of its own, distributed scheduling, a language for conditions.
 
 ## Testing strategy
 

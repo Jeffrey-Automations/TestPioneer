@@ -15,6 +15,7 @@ from test_pioneer.report.formats import DEFAULT_REPORT_FORMATS, DEFAULT_REPORT_P
 JsonSchema = dict[str, object]
 
 RUNNER_REF = "#/$defs/runner"
+INCLUDE = "include"
 URL_OPEN_METHODS: tuple[str, ...] = ("open", "open_new", "open_new_tab")
 
 
@@ -41,6 +42,20 @@ class ActionSpec:
         return self.required + self.optional
 
 
+def _seconds(description: str) -> JsonSchema:
+    """Schema of a time limit."""
+    return {"type": "integer", "minimum": 1, "description": description}
+
+
+def _variables(description: str) -> JsonSchema:
+    """Schema of an ``env`` mapping; the lint rules check its names and values."""
+    return {"type": "object", "description": description}
+
+
+def _flag(description: str) -> JsonSchema:
+    return {"type": "boolean", "description": description}
+
+
 TOP_LEVEL_FIELDS: Mapping[str, Mapping[str, object]] = MappingProxyType({
     "pioneer_log": _text("Log file path. When set, step execution is logged to this file.",
                         allow_empty=True),
@@ -62,6 +77,10 @@ TOP_LEVEL_FIELDS: Mapping[str, Mapping[str, object]] = MappingProxyType({
         "description": f"Formats of the consolidated report. Defaults to {', '.join(DEFAULT_REPORT_FORMATS)}; "
                        "an empty list writes no report.",
     },
+    "timeout": _seconds("Seconds the whole workflow may take. What is running then is stopped and the steps "
+                        "after it do not run, except those with always_run."),
+    "env": _variables("Environment variables of every runner and program the workflow starts. Also usable in the "
+                      "workflow as ${{ env.NAME }}."),
 })
 
 
@@ -82,30 +101,74 @@ STEP_FIELDS: Mapping[str, Mapping[str, object]] = MappingProxyType({
     "redirect_stdout": _text("File the program's standard output is written to.", allow_empty=True),
     "redirect_stderr": _text("File the program's standard error is written to.", allow_empty=True),
     "zip_file_path": _text("Path of the zip archive to extract."),
-    "password": _text("Password of an encrypted archive.", allow_empty=True),
+    "password": _text("Password of an encrypted archive. Use ${{ secrets.NAME }}, not the password itself.",
+                      allow_empty=True),
     "extract_path": _text("Directory to extract into. Defaults to the working directory.", allow_empty=True),
     "artifacts": artifact_patterns(
         "Files or folders the runner writes, relative to the working directory. They are copied "
         "into its artifact directory, where its report is read."),
+    "timeout": _seconds("Seconds the step may take. A runner that is still running then is stopped."),
+    "isolated": _flag("Run the runner as a sub-process, so that it can be stopped and shares nothing with other steps. "
+                      "A step with a timeout always does."),
+    "env": _variables("Environment variables of what this step starts, in addition to the workflow's env."),
+    "outputs": {
+        "type": "object",
+        "additionalProperties": {"$ref": "#/$defs/output"},
+        "description": "Values that later steps use as ${{ steps.STEP.OUTPUT }}, each with the file that holds it.",
+    },
+    "matrix": {
+        "type": "object",
+        "additionalProperties": {
+            "type": "array",
+            "minItems": 1,
+            "description": "The values of this variable.",
+        },
+        "description": "Runs the step once for each combination of these variables, which it sees as its env.",
+    },
 })
 
-# In dispatch order: when a step holds several action keys, the executor runs the first one.
+# What one entry of ``outputs`` takes.
+OUTPUT_FIELDS: tuple[str, ...] = ("file", "key", "secret")
+
+# Keys every step reads, whatever its action.
+COMMON_FIELDS: Mapping[str, Mapping[str, object]] = MappingProxyType({
+    "continue_on_error": _flag("Go on with the next step when this one fails. The run still fails."),
+    "retry": {
+        "type": "integer",
+        "minimum": 0,
+        "description": "How often the step is tried again after it failed. One that passes then is marked as flaky.",
+    },
+    "always_run": _flag("Run this step also after an earlier one stopped the run or the workflow timed out."),
+    "tags": {
+        "type": "array",
+        "items": {"type": "string", "minLength": 1},
+        "description": "Labels that a run can be limited to, or leave out. A step without tags always runs.",
+    },
+})
+
+# In dispatch order: when a step holds several action keys, the executor runs the first one. An
+# include is replaced by the steps of its file before anything is dispatched.
 ACTIONS: tuple[ActionSpec, ...] = (
+    ActionSpec(INCLUDE, _text("Workflow file whose steps take the place of this one, relative to the working "
+                              "directory."), optional=("env",)),
     ActionSpec("run", _text("JSON action file to run, relative to the working directory."),
-               required=("with",), optional=("artifacts",)),
+               required=("with",), optional=("artifacts", "timeout", "isolated", "env", "outputs", "matrix")),
     ActionSpec("run_folder", _text("Folder whose *.json files are all run, in name order."),
-               required=("with",), optional=("artifacts",)),
+               required=("with",), optional=("artifacts", "timeout", "isolated", "env", "outputs", "matrix")),
     ActionSpec("open_url", _text("URL to open in the default browser."),
                optional=("url_open_method",)),
-    ActionSpec("download_file", _text("URL of the file to download."), required=("file_path",)),
+    ActionSpec("download_file", _text("URL of the file to download."), required=("file_path",),
+               optional=("outputs", "matrix")),
+    ActionSpec("wait_for", {"$ref": "#/$defs/wait_for"}, optional=("timeout", "outputs", "matrix")),
     ActionSpec("wait", {"type": "integer", "minimum": 0, "description": "Seconds to wait."}),
     ActionSpec("open_program", _text("Program or command line to start. Close it by step name."),
-               optional=("redirect_stdout", "redirect_stderr")),
+               optional=("redirect_stdout", "redirect_stderr", "env")),
     ActionSpec("close_program", _text("Name of the open_program step whose program is closed.")),
     ActionSpec("unzip_zipfile",
                {"description": "Marks an unzip step. The archive is named by zip_file_path."},
-               required=("zip_file_path",), optional=("password", "extract_path")),
-    ActionSpec("parallel_run", {"$ref": "#/$defs/parallel_run"}),
+               required=("zip_file_path",), optional=("password", "extract_path", "outputs", "matrix")),
+    ActionSpec("parallel_run", {"$ref": "#/$defs/parallel_run"},
+               optional=("timeout", "env", "outputs", "matrix")),
 )
 
 ACTION_KEYS: tuple[str, ...] = tuple(action.key for action in ACTIONS)
@@ -113,5 +176,7 @@ ACTION_BY_KEY: Mapping[str, ActionSpec] = MappingProxyType({action.key: action f
 
 TOP_LEVEL_KEYS: tuple[str, ...] = (*TOP_LEVEL_FIELDS, "jobs")
 JOBS_KEYS: tuple[str, ...] = ("steps",)
-STEP_KEYS: tuple[str, ...] = ("name", *ACTION_KEYS, *STEP_FIELDS)
-PARALLEL_RUN_KEYS: tuple[str, ...] = ("runners", "scripts", "executor_path", "artifacts")
+STEP_KEYS: tuple[str, ...] = ("name", *ACTION_KEYS, *STEP_FIELDS, *COMMON_FIELDS)
+PARALLEL_RUN_KEYS: tuple[str, ...] = ("runners", "scripts", "executor_path", "artifacts", "max_parallel")
+# What a wait_for step can wait for, each with the keys that go with it.
+WAIT_FOR_FIELDS: Mapping[str, tuple[str, ...]] = MappingProxyType({"url": ("status",), "port": ("host",), "file": ()})

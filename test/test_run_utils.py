@@ -1,8 +1,10 @@
 """Tests for test_pioneer.executor.run.utils"""
-from unittest.mock import patch, MagicMock
+import sys
+from unittest.mock import MagicMock, patch
+
+import pytest
 
 from test_pioneer.executor.run.utils import select_with_runner
-
 
 # Common mock modules for runner imports
 _MOCK_RUNNER_MODULES = {
@@ -118,3 +120,28 @@ class TestFileRunner:
             folder_runner = select_with_runner({"with": "file-runner"}, False, mode="run_folder")[1]
         assert run_runner is modules["automation_file"].execute_action  # nosec B101
         assert folder_runner is modules["automation_file"].execute_files  # nosec B101
+
+
+class TestOnlyTheUsedRunnerIsImported:
+    def test_the_other_runners_may_be_missing(self):
+        file_runner = MagicMock()
+        missing = dict.fromkeys(("je_web_runner", "je_api_testka", "je_load_density"))
+        with patch.dict("sys.modules", {"automation_file": file_runner, **missing}):
+            selected = select_with_runner({"with": "file-runner"}, False)
+
+        assert selected == (True, file_runner.execute_action)
+
+    def test_a_runner_that_is_not_installed_is_named(self, caplog):
+        with patch.dict("sys.modules", {"je_web_runner": None}):
+            selected = select_with_runner({"with": "web-runner"}, True)
+
+        assert selected == (False, None)
+        assert "pip install test_pioneer[web]" in caplog.text
+
+    def test_a_package_the_runner_needs_and_lacks_is_an_error_of_its_own(self, tmp_path, monkeypatch):
+        (tmp_path / "je_web_runner.py").write_text("import no_such_dependency\n", encoding="utf-8")
+        monkeypatch.syspath_prepend(tmp_path)
+        monkeypatch.delitem(sys.modules, "je_web_runner", raising=False)
+
+        with pytest.raises(ModuleNotFoundError, match="no_such_dependency"):
+            select_with_runner({"with": "web-runner"}, False)

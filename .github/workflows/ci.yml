@@ -12,14 +12,150 @@ permissions:
   contents: read
 
 jobs:
+  lint:
+    name: Lint, types and security
+    runs-on: ubuntu-latest
+    timeout-minutes: 15  # about 3x the slowest recent run, at least 15
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.11"
+
+      # The runner packages are not installed: mypy looks no further than this repository.
+      - name: Install the checkers
+        run: |
+          python -m pip install --require-hashes --only-binary :all: -r .github/requirements/lint.txt
+
+      - name: Ruff
+        run: ruff check
+
+      - name: Mypy
+        run: mypy
+
+      - name: Bandit
+        run: bandit -c pyproject.toml -r test_pioneer scripts
+
+  docs:
+    name: Documentation
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.13"
+
+      - name: Install Sphinx
+        run: |
+          python -m pip install --require-hashes --only-binary :all: -r .github/requirements/docs.txt
+
+      # Reads every page and resolves every reference; a warning is an error. No page is written.
+      - name: Read the pages
+        run: sphinx-build -b dummy -W --keep-going -n -q docs "$RUNNER_TEMP/docs"
+
+  engine:
+    # What version 1.0 installs without extras: the runner packages must not be needed to check a workflow.
+    name: Engine without the runners
+    runs-on: ubuntu-latest
+    timeout-minutes: 15  # about 3x the slowest recent run, at least 15
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.12"
+
+      # The package itself runs from the checkout.
+      - name: Install what the engine needs
+        run: |
+          python -m pip install --require-hashes --only-binary :all: -r .github/requirements/engine.txt
+
+      - name: Validate a workflow and run one that needs no runner
+        run: |
+          python -m test_pioneer validate test/unit_test/parallel_run/test_parallel_run.yml
+          printf 'jobs:\n  steps:\n    - name: pause\n      wait: 1\n' > engine.yml
+          python -m test_pioneer run engine.yml
+
+  action:
+    # What other repositories use from this one besides the package.
+    name: GitHub Action and pre-commit hook
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Write a workflow that passes and one that does not
+        run: |
+          mkdir flows
+          printf 'jobs:\n  steps:\n    - name: found\n      wait_for: {file: "%s"}\n' '${{ '${{' }} secrets.EXPECTED }}' > flows/good.yml
+          printf 'jobs:\n  steps:\n    - name: absent\n      wait_for: {file: absent}\n      timeout: 1\n' > bad.yml
+
+      # The workflow finds the variable of this step, as the documentation says.
+      - name: Run the first one through the action
+        uses: ./
+        env:
+          EXPECTED: action.yml
+        with:
+          workflows: flows/*.yml
+          extras: file
+
+      - name: Run the second one through the action
+        id: failing
+        continue-on-error: true
+        uses: ./
+        with:
+          workflows: bad.yml
+          extras: file
+          report_path: report-bad
+
+      - name: Check that only the second one failed and that both were reported
+        env:
+          OUTCOME: ${{ steps.failing.outcome }}
+        run: |
+          test "$OUTCOME" = failure
+          test -f report/testpioneer-summary.md
+          test -f report-bad/testpioneer-summary.md
+
+      - name: Check a workflow with the pre-commit hook
+        run: pipx run --spec pre-commit==4.7.0 pre-commit try-repo . testpioneer-validate --files flows/good.yml
+
   unit-test:
-    name: Unit Tests (Python ${{ matrix.python-version }})
-    runs-on: windows-latest
+    # Every Python version on Windows; the oldest and the newest on Linux, the newest on macOS.
+    name: Unit Tests (Python ${{ matrix.python-version }}${{ matrix.system }})
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 15  # about 3x the slowest recent run, at least 15
     strategy:
       fail-fast: false
       matrix:
+        runner: [windows-latest]
         python-version: ["3.11", "3.12", "3.13", "3.14"]
+        include:
+          - {runner: ubuntu-latest, python-version: "3.11", system: ", Linux"}
+          - {runner: ubuntu-latest, python-version: "3.14", system: ", Linux"}
+          - {runner: macos-latest, python-version: "3.14", system: ", macOS"}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -31,12 +167,10 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
 
-      # jsonschema is the reference validator that the built-in schema validator is compared with.
       - name: Install dependencies
         run: |
-          python -m pip install --upgrade pip wheel
-          pip install pytest jsonschema
-          pip install -e .
+          python -m pip install --require-hashes --only-binary :all: -r .github/requirements/test.txt
+          pip install -e ".[all]"  # NOSONAR  # the newest runners on purpose; no secret reaches this job
 
       - name: Validate the bundled workflows
         run: >
@@ -55,7 +189,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
-          name: test-results-py${{ matrix.python-version }}
+          name: test-results-py${{ matrix.python-version }}-${{ matrix.runner }}
           path: test-results.xml
 
   integration-test:
@@ -80,8 +214,7 @@ jobs:
 
       - name: Install dependencies
         run: |
-          python -m pip install --upgrade pip wheel
-          pip install -e .
+          pip install -e ".[all]"  # NOSONAR  # the newest runners on purpose; no secret reaches this job
 
       - name: Test run yaml that execute multi script
         run: python ./test/unit_test/run_multi_time/test_run_multi_time.py
@@ -118,7 +251,7 @@ jobs:
     # scripts/dev_release.py picks the version from PyPI, so nothing is committed back.
     # This workflow also runs for main; the condition below keeps this job off it.
     name: Publish test_pioneer_dev to PyPI
-    needs: [unit-test, integration-test]
+    needs: [lint, engine, action, unit-test, integration-test]
     if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
     runs-on: ubuntu-latest
     timeout-minutes: 15  # about 3x the slowest recent run, at least 15

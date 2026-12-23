@@ -1,70 +1,92 @@
 Runners
 =======
 
-TestPioneer uses a pluggable runner architecture. Each runner handles a specific type
-of testing by delegating to a specialized package.
-
-Available Runners
------------------
+A runner executes the scripts of one kind of test. Each is a package of its own, with its own actions
+and its own documentation; TestPioneer starts it, watches it and reads its report.
 
 .. list-table::
    :header-rows: 1
-   :widths: 15 25 60
+   :widths: 17 14 24 45
 
    * - Runner
-     - Package
-     - Description
-   * - ``gui-runner``
-     - `AutoControlGUI <https://github.com/Integration-Automation/AutoControlGUI>`_
-     - Desktop GUI automation. Requires ``test_pioneer[gui]`` extras.
-   * - ``web-runner``
-     - `WebRunner <https://github.com/Integration-Automation/WebRunner>`_
-     - Web browser automation using Selenium-based workflows.
+     - Extra
+     - Project
+     - For
    * - ``api-runner``
-     - `APITestka <https://github.com/Integration-Automation/APITestka>`_
-     - REST API testing with JSON-defined request sequences.
+     - ``api``
+     - `APITestka <https://github.com/Jeffrey-Automations/APITestka>`_
+     - Requests to REST APIs, with checks of the answer
+   * - ``web-runner``
+     - ``web``
+     - `WebRunner <https://github.com/Jeffrey-Automations/WebRunner>`_
+     - Web pages in a browser, with Selenium
    * - ``load-runner``
-     - `LoadDensity <https://github.com/Integration-Automation/LoadDensity>`_
-     - Load and stress testing.
+     - ``load``
+     - `LoadDensity <https://github.com/Jeffrey-Automations/LoadDensity>`_
+     - Load and stress tests
    * - ``file-runner``
-     - `FileAutomation <https://github.com/Integration-Automation/FileAutomation>`_
-     - File, archive and cloud-storage actions (``FA_*`` commands).
+     - ``file``
+     - `FileAutomation <https://github.com/Jeffrey-Automations/FileAutomation>`_
+     - Files, archives and cloud storage (``FA_*`` actions)
+   * - ``gui-runner``
+     - ``gui``
+     - `AutoControlGUI <https://github.com/Jeffrey-Automations/AutoControlGUI>`_
+     - Desktop programs, by mouse, keyboard and image. Needs a display
 
-Usage
------
+:doc:`installation` says how to install them.
 
-Runners are specified with the ``with`` key in ``run`` and ``run_folder`` steps:
+A step names its runner with ``with``, a ``parallel_run`` step one per script:
 
 .. code-block:: yaml
 
-   - name: my_web_test
+   - name: web_test
      run: tests/web_test.json
      with: web-runner
-
-For parallel execution, runners are specified as a list:
-
-.. code-block:: yaml
 
    - name: parallel_tests
      parallel_run:
        runners: ["web-runner", "api-runner"]
-       scripts: ["./tests/web.json", "./tests/api.json"]
+       scripts: ["tests/web.json", "tests/api.json"]
 
-GUI Runner
-----------
+When a Runner Has Failed
+------------------------
 
-The ``gui-runner`` requires an additional dependency that is not installed by default.
-Install it via:
+An execution of a runner is ``failed`` when an action of its script failed, or when its report holds a
+failed test. The script needs no report for the first; with one, the report of the run says which test
+it was (:doc:`reports`).
 
-.. code-block:: bash
+.. _runner-plugins:
 
-   pip install test_pioneer[gui]
+Runners from Other Packages
+---------------------------
 
-This installs the ``je_auto_control`` package which provides desktop automation
-capabilities including mouse/keyboard control and screen recording.
+An installed package can add a runner. TestPioneer finds it by an entry point: the name is the one for
+``with``, the value an object that describes the runner. In the ``pyproject.toml`` of the package:
 
-.. note::
+.. code-block:: toml
 
-   GUI tests require a display environment. In headless CI/CD environments,
-   use ``Xvfb`` (X Virtual Framebuffer). See :doc:`docker` for pre-configured
-   Docker images.
+   [project.entry-points."test_pioneer.runners"]
+   db-runner = "my_db_runner.test_pioneer_plugin:RUNNER"
+
+and in ``my_db_runner/test_pioneer_plugin.py``:
+
+.. code-block:: python
+
+   from test_pioneer.runner.adapter import ModuleRunner
+
+   RUNNER = ModuleRunner("db-runner", "my_db_runner")
+
+TestPioneer then runs ``python -m my_db_runner --execute_file <script>`` for a step with
+``with: db-runner``. What the package has to do:
+
+- Exit with 0 when the script passed and with another status when it did not.
+- Write its files into the directory that ``TEST_PIONEER_ARTIFACT_DIR`` names, when that is set
+  (:ref:`runner-contract`).
+- To have its tests in the report, pass ``report=`` a reader: an object whose ``read(directory)`` returns
+  a ``test_pioneer.report.readers.ParsedReport``, or ``None`` when there is no report. For the two-file
+  format of the built-in runners use ``RecordPairReader`` from the same module.
+
+Such a runner is always a process of its own, also in ``run`` and ``run_folder`` steps. ``validate`` and
+``python -m test_pioneer schema`` know it where the package is installed; the published schema lists only
+the built-in runners. A runner that cannot be loaded, or that uses the name of another one, is left out
+with a message on the console, or in the ``pioneer_log`` file when there is one.

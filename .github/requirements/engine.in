@@ -1,0 +1,5 @@
+# What the package needs without its runners, for the `engine` job in ci.yml. Regenerate engine.txt with
+# uv pip compile .github/requirements/engine.in --universal --python-version 3.11 --generate-hashes --only-binary :all: --exclude-newer 2026-12-16 -o .github/requirements/engine.txt
+# --exclude-newer keeps the 7-day wait Dependabot applies: move the date when regenerating.
+psutil
+PyYAML
