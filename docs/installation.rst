@@ -44,13 +44,13 @@ well, name the extras you need:
 
 .. note::
 
-   Until version 1.0, ``pip install test_pioneer`` without an extra brings the runners of ``all`` as
-   well. From 1.0 on it will bring none: four runners bring about 70 packages along, which a machine
-   that only checks workflows, or uses one runner, has no use for. Name the extras now, and nothing
-   changes for you then.
+   ``pip install test_pioneer`` without an extra installs the engine and no runner. That is enough to
+   check workflows, to compare runs, and for steps such as ``open_program`` and ``wait_for``. The four
+   runners bring about 70 packages along, which such a machine has no use for. Versions before 1.0
+   always brought them (:doc:`migration`).
 
-Checking a workflow needs no runner. A step imports only the runner it uses; when its package is
-missing, the step fails and names the extra to install.
+A step imports only the runner it uses. When its package is missing, ``validate`` warns, and the step
+fails; both name the extra to install.
 
 GUI Automation
 --------------

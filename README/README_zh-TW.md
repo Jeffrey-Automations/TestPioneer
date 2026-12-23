@@ -30,7 +30,7 @@ pip install "test_pioneer[web,api]"    # 只安裝用得到的
 pip install "test_pioneer[all,gui]"    # 再加上 GUI 自動化與螢幕錄影
 ```
 
-在 1.0 版之前，不加 extra 的 `pip install test_pioneer` 也會安裝 `all` 所含的 Runner。從 1.0 版起則一個都不裝，所以請現在就寫明要用的 Runner。
+不加 extra 的 `pip install test_pioneer` 只安裝引擎，不含任何 Runner，足以驗證流程與比較執行結果。1.0 之前的版本會一併安裝 `all` 所含的 Runner，請參閱[升級說明](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/migration.rst)。
 
 ## 快速開始
 

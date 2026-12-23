@@ -30,7 +30,7 @@ pip install "test_pioneer[web,api]"    # only the ones you use
 pip install "test_pioneer[all,gui]"    # GUI automation and screen recording too
 ```
 
-Until version 1.0, `pip install test_pioneer` without an extra brings the runners of `all` as well. From 1.0 on it will bring none, so name the ones you use.
+`pip install test_pioneer` without an extra installs the engine and no runner, which is enough to validate workflows and compare runs. Versions before 1.0 brought the runners of `all` as well; see [Upgrading](https://github.com/Jeffrey-Automations/TestPioneer/blob/main/docs/migration.rst).
 
 ## Quick Start
 

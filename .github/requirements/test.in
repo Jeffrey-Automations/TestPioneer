@@ -1,0 +1,7 @@
+# The test tools of the `unit-test` job in ci.yml. The package and its runners are not locked: the tests
+# are there to notice a runner release that does not fit. Regenerate test.txt with
+# uv pip compile .github/requirements/test.in --universal --python-version 3.11 --generate-hashes --only-binary :all: --exclude-newer 2026-12-16 -o .github/requirements/test.txt
+# --exclude-newer keeps the 7-day wait Dependabot applies: move the date when regenerating.
+# jsonschema is the reference validator that the built-in schema validator is compared with.
+jsonschema
+pytest

@@ -6,24 +6,20 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "test_pioneer"
-version = "0.1.37"
+version = "1.0.0"
 authors = [
     { name = "JE-Chen", email = "jechenmailman@gmail.com" },
 ]
 description = "Test framework for CI/CD"
 requires-python = ">=3.11"
 license-files = ["LICENSE"]
-dependencies = [
-    "je_web_runner>=0.0.94",
-    "je_load_density>=0.0.79", "je_api_testka>=0.0.148",
-    "automation-file>=0.0.54", "psutil", "pyyaml"
-]
+dependencies = ["psutil", "pyyaml"]
 classifiers = [
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
-    "Development Status :: 2 - Pre-Alpha",
+    "Development Status :: 5 - Production/Stable",
     "Environment :: Win32 (MS Windows)",
     "Environment :: MacOS X",
     "Environment :: X11 Applications",
@@ -47,7 +43,7 @@ web = ["je_web_runner>=0.0.94"]
 api = ["je_api_testka>=0.0.148"]
 load = ["je_load_density>=0.0.79"]
 file = ["automation-file>=0.0.54"]
-# The runners an installation without extras still brings along until version 1.0
+# Every runner but gui, which needs a display
 all = ["je_web_runner>=0.0.94", "je_api_testka>=0.0.148", "je_load_density>=0.0.79", "automation-file>=0.0.54"]
 gui = ["je_auto_control>=0.0.229"]
 
