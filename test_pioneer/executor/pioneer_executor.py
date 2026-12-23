@@ -1,7 +1,6 @@
 import os
 import time
 from collections.abc import Mapping
-from dataclasses import replace
 from typing import Optional, Tuple
 
 from test_pioneer.artifacts.session import RunOptions, RunSession
@@ -140,7 +139,8 @@ def execute_yaml(stream: str, yaml_type: str = "File", options: Optional[RunOpti
     # 所有變數都在執行前代入，因此未設定的變數會在此處就中止執行。
     expanded = expand_workflow(plan.data, os.environ)
     with masked(expanded.secrets):
-        return _execute(replace(plan, data=expanded.data), options, workflow=stream if yaml_type == "File" else None)
+        return _execute(WorkflowPlan(expanded.data, plan.left_out), options,
+                        workflow=stream if yaml_type == "File" else None)
 
 
 def _execute(plan: WorkflowPlan, options: RunOptions, workflow: Optional[str]) -> RunResult:

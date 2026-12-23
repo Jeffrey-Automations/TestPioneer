@@ -102,7 +102,7 @@ class TestBuiltInValidatorCoversTheSchema:
 class TestSpecMatchesTheExecutor:
     def test_actions_are_the_executor_handlers_in_dispatch_order(self):
         # An include is replaced by the steps of its file, so it has no handler.
-        assert (INCLUDE, *_STEP_HANDLERS) == ACTION_KEYS
+        assert ACTION_KEYS == (INCLUDE, *_STEP_HANDLERS)
 
 
 def test_schema_is_valid_for_the_reference_implementation():

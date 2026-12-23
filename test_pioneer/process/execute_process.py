@@ -4,7 +4,7 @@ import shlex
 import subprocess
 import sys
 from collections.abc import Mapping
-from typing import IO, List, Optional, Union
+from typing import IO
 
 import psutil
 
@@ -42,9 +42,9 @@ class ExecuteProcess:
 
     def __init__(
         self,
-        redirect_stdout: Union[str, int] = subprocess.DEVNULL,
-        redirect_stderr: Union[str, int] = subprocess.DEVNULL,
-        environment: Optional[Mapping[str, str]] = None,
+        redirect_stdout: str | int = subprocess.DEVNULL,
+        redirect_stderr: str | int = subprocess.DEVNULL,
+        environment: Mapping[str, str] | None = None,
     ):
         """
         Output that is not redirected is discarded. It must not go to a pipe that nobody reads: the
@@ -52,21 +52,21 @@ class ExecuteProcess:
         未重定向的輸出會被捨棄。不能送進沒有人讀取的 pipe，否則 pipe 滿了之後程式會停在下一次寫入。
 
         Args:
-            redirect_stdout (Union[str, int]): Path to stdout file or a subprocess constant.
+            redirect_stdout (str | int): Path to stdout file or a subprocess constant.
                                                標準輸出重定向檔案路徑或 subprocess 常數。
-            redirect_stderr (Union[str, int]): Path to stderr file or a subprocess constant.
+            redirect_stderr (str | int): Path to stderr file or a subprocess constant.
                                                標準錯誤輸出重定向檔案路徑或 subprocess 常數。
             environment (Mapping[str, str], optional): Variables added to the environment of the program.
                                                        加入程式環境的變數。
         """
         super().__init__()
-        self.process: Optional[subprocess.Popen[bytes]] = None
-        self.redirect_stdout: Union[str, int] = redirect_stdout
-        self.redirect_stderr: Union[str, int] = redirect_stderr
+        self.process: subprocess.Popen[bytes] | None = None
+        self.redirect_stdout: str | int = redirect_stdout
+        self.redirect_stderr: str | int = redirect_stderr
         self.environment: Mapping[str, str] = environment or {}
-        self._files: List[IO[str]] = []
+        self._files: list[IO[str]] = []
 
-    def _target(self, redirect: Union[str, int]) -> Union[IO[str], int]:
+    def _target(self, redirect: str | int) -> IO[str] | int:
         """Return what Popen writes to: the opened file of a path, or the constant itself."""
         if not isinstance(redirect, str):
             return redirect
@@ -80,13 +80,13 @@ class ExecuteProcess:
             file.close()
         self._files = []
 
-    def start_process(self, shell_command: Union[str, List[str]]) -> None:
+    def start_process(self, shell_command: str | list[str]) -> None:
         """
         Start a subprocess with given command. Raises ``OSError`` when it cannot be started.
         使用指定的命令啟動子程序。無法啟動時拋出 ``OSError``。
 
         Args:
-            shell_command (Union[str, List[str]]): Command to execute as string or argument list.
+            shell_command (str | list[str]): Command to execute as string or argument list.
                                                    要執行的命令字串或參數列表。
         """
         # Always pass argument list to subprocess; never use shell=True (command injection risk).

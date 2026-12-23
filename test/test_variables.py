@@ -98,14 +98,16 @@ class TestExpansion:
         ({"open_program": "x", "env": {"A": [HIDDEN]}}, "the value of A must be a text"),
     ])
     def test_what_cannot_be_expanded_is_refused(self, step, message):
+        workflow = _steps({"name": "a", **step})
         with pytest.raises(YamlException, match=message) as caught:
-            _expand(_steps({"name": "a", **step}), A="1")
+            expand_workflow(workflow, {"A": "1"})
         assert HIDDEN not in str(caught.value)
 
     def test_nothing_runs_when_a_variable_is_missing(self):
         steps = [{"name": "a", "open_program": "no-such-program"}, {"name": "b", "open_url": "${{ env.NOT_SET_HERE }}"}]
+        workflow = json.dumps(_steps(*steps))
         with pytest.raises(YamlException, match="NOT_SET_HERE"):
-            execute_yaml(json.dumps(_steps(*steps)), "String")
+            execute_yaml(workflow, "String")
         assert not Path("artifacts").exists()
 
     @pytest.mark.parametrize("data", [{}, {"jobs": None}, {"jobs": {"steps": "x"}}, {"jobs": {"steps": ["x"]}}])

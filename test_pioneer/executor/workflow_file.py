@@ -89,11 +89,21 @@ class _Includes:  # pylint: disable=too-few-public-methods  # one entry point ov
                 for step in self.splice(steps)]
 
 
-def _tags_of(step: Mapping[str, object]) -> set[str]:
+def _tags_of(step: object) -> set[str]:
+    if not isinstance(step, dict):
+        return set()
     tags = step.get("tags", [])
     if not isinstance(tags, list) or any(not isinstance(tag, str) or not tag for tag in tags):
         raise YamlException(f"tags of step {step.get('name')!r} must be a list of texts, got: {tags!r}")
     return set(tags)
+
+
+def _check_tags(asked: set[str], known: set[str]) -> None:
+    """Refuse a tag that no step has: a typing mistake would look like a run that passed."""
+    unknown = sorted(asked - known)
+    if unknown:
+        tags_used = ", ".join(sorted(known)) or "none"
+        raise YamlException(f"no step has the tag {unknown[0]!r}; the tags of this workflow are: {tags_used}")
 
 
 def _select(steps: Sequence[object], tags: Sequence[str], skip_tags: Sequence[str]) -> tuple[list[object], list[str]]:
@@ -104,21 +114,18 @@ def _select(steps: Sequence[object], tags: Sequence[str], skip_tags: Sequence[st
     """
     if isinstance(tags, str) or isinstance(skip_tags, str):
         raise YamlException("tags and skip_tags must be lists of texts")
-    wanted, unwanted = set(tags), set(skip_tags)
+    tagged = [(step, _tags_of(step)) for step in steps]
+    known = set().union(*(own for _step, own in tagged))
+    # Without --tags every tag is wanted.
+    wanted, unwanted = set(tags) or known, set(skip_tags)
+    _check_tags(wanted | unwanted, known)
     selected: list[object] = []
     left_out: list[str] = []
-    known: set[str] = set()
-    for step in steps:
-        own = _tags_of(step) if isinstance(step, dict) else set()
-        known |= own
-        if own and (own & unwanted or (wanted and not own & wanted)):
-            left_out.append(str(step.get("name")) if isinstance(step, dict) else "")
+    for step, own in tagged:
+        if isinstance(step, dict) and own and (own & unwanted or not own & wanted):
+            left_out.append(str(step.get("name")))
         else:
             selected.append(step)
-    unknown = sorted((wanted | unwanted) - known)
-    if unknown:
-        tags_used = ", ".join(sorted(known)) or "none"
-        raise YamlException(f"no step has the tag {unknown[0]!r}; the tags of this workflow are: {tags_used}")
     if left_out and not selected:
         raise YamlException("the tags leave out every step")
     return selected, left_out
