@@ -301,7 +301,7 @@ What the first round left open, in the order it is built. `progress.md` has the 
 
 ### Phase 8 — Flow control (schema 1.4)
 
-- [ ] `retry`, with the step marked as flaky when a later attempt passes.
+- [x] `retry`, with the step marked as flaky when a later attempt passes.
 - [ ] Values that a step hands to the steps after it.
 - [ ] `matrix`: one step, run once per set of variables.
 - [ ] CLI: several workflow files in one call, `init`, `run --dry_run`.

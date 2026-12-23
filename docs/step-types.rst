@@ -45,7 +45,7 @@ Take the steps of another workflow file, for example a login that several workfl
 - A variable is looked up in the ``env`` of the step, of the ``include`` step, of the included file and
   of the workflow, in that order. So ``env`` in the file holds defaults that the ``include`` step can
   change.
-- ``tags``, ``continue_on_error`` and ``always_run`` on the ``include`` step apply to each included step that
+- ``tags``, ``continue_on_error``, ``always_run`` and ``retry`` on the ``include`` step apply to each included step that
   does not set them itself.
 
 run
@@ -437,6 +437,29 @@ raised once the ``always_run`` steps are done; with ``continue_on_error`` it is 
 
 A *test* that fails is different from a *step* that fails. A runner that ran to its end and
 reported failed tests makes the run ``failed``, but the steps after it run.
+
+Trying Again
+------------
+
+``retry`` says how often a step is tried again after it failed, whether the step itself or one of its
+tests did. Every step type takes it:
+
+.. code-block:: yaml
+
+   - name: checkout_test
+     run: tests/checkout.json
+     with: web-runner
+     retry: 2                # three attempts at most
+
+- The last attempt is the result of the step. The ones before it stay in the report, marked as tried
+  again, and are not counted; the JUnit report leaves them out.
+- A step that passes after a failed attempt is **flaky**. The run passes, but the summary line, the
+  reports and ``flaky`` in the JSON report name the step, its message says why it failed before, and
+  the artifacts of the failed attempts are kept as those of a failed run are.
+- ``timeout`` applies to each attempt. Once the ``timeout`` of the workflow has passed, no further
+  attempt starts.
+- A step is run again as it is: what the first attempt changed, for example in a database, is still
+  changed.
 
 Time Limits
 -----------

@@ -3,7 +3,7 @@
   "$id": "https://raw.githubusercontent.com/Integration-Automation/TestPioneer/main/schema/testpioneer.schema.json",
   "title": "TestPioneer workflow",
   "description": "A YAML workflow executed by test_pioneer.",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "type": "object",
   "required": [
     "jobs"
@@ -211,6 +211,11 @@
         "continue_on_error": {
           "type": "boolean",
           "description": "Go on with the next step when this one fails. The run still fails."
+        },
+        "retry": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How often the step is tried again after it failed. One that passes then is marked as flaky."
         },
         "always_run": {
           "type": "boolean",

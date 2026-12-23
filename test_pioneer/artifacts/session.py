@@ -194,6 +194,7 @@ class RunSession:
         self._started = time.monotonic()
         self.deadline: Deadline | None = None
         self._step: StepResult | None = None
+        self._last_attempt: StepResult | None = None
         self._errors: list[str] = []
         self._programs_before = dict(process_manager_instance.process_dict)
         self._tokens: tuple[Token[RunSession | None], Token[Callable[[str, str], None] | None]] | None = None
@@ -276,6 +277,9 @@ class RunSession:
     def run_step(self, step: Mapping[str, object], call: Callable[[], bool]) -> bool:
         """Run one step through ``call`` and record its outcome; an exception passes through."""
         record = StepResult(str(step.get("name")), _action_of(step), Status.PASSED, started_at=utc_now())
+        last, self._last_attempt = self._last_attempt, None
+        if last is not None:
+            record.attempts, record.started_at = last.attempts + 1, last.started_at
         self.result.steps.append(record)
         self._step, self._errors = record, []
         first_runner = len(self.result.runners)
@@ -295,7 +299,19 @@ class RunSession:
             raise
         finally:
             self._end_step(record, started, self.result.runners[first_runner:])
+            if last is not None:
+                record.duration_ms += last.duration_ms
+            if record.flaky and last is not None:
+                record.message = f"passed on attempt {record.attempts}; before: {last.message or last.status.value}"
         return succeeded
+
+    def retry_step(self) -> None:
+        """Set the outcome of the last step aside: the next ``run_step`` is another attempt at it."""
+        self._last_attempt = last = self.result.steps.pop()
+        for runner in self.result.runners:
+            if runner.step == last.name:
+                runner.retried = True
+        self.log("warning", f"Step {last.name!r} is tried again after attempt {last.attempts}")
 
     def _add_runner_that_never_started(self, step: Mapping[str, object], record: StepResult) -> None:
         """Give a ``run``/``run_folder`` step that was refused its runner entry, as an error."""
@@ -431,7 +447,8 @@ class RunSession:
 
     def _settle_artifacts(self, store: ArtifactStore) -> None:
         """Apply the keep policy and list what is kept."""
-        failed = self.result.status is not Status.PASSED
+        # What a step left behind before a later attempt passed shows why it is flaky.
+        failed = self.result.status is not Status.PASSED or bool(self.result.flaky_steps())
         keep = self._settings.keep
         keep_run = keep == KEEP_ALWAYS or (keep == KEEP_ON_FAILURE and failed)
         try:

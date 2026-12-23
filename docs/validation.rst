@@ -178,7 +178,7 @@ JSON Output
 .. code-block:: json
 
    {
-     "schema_version": "1.3.0",
+     "schema_version": "1.4.0",
      "ok": false,
      "files": [
        {

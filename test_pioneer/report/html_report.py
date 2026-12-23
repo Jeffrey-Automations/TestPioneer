@@ -99,7 +99,8 @@ class _Page:  # pylint: disable=too-few-public-methods  # one entry point over s
     def _steps(self, steps: list[StepResult]) -> list[str]:
         rows = [
             f"<tr><td class=\"num\">{index}</td><td>{_esc(step.name)}</td><td>{_esc(step.action)}</td>"
-            f"<td>{_badge(step.status)}</td><td class=\"num\">{_duration(step.duration_ms)}</td>"
+            f"<td>{_badge(step.status)}{' flaky' if step.flaky else ''}</td>"
+            f"<td class=\"num\">{_duration(step.duration_ms)}</td>"
             f"<td class=\"msg\">{_esc(step.message or '')}</td></tr>"
             for index, step in enumerate(steps, start=1)
         ]
@@ -136,7 +137,8 @@ class _Page:  # pylint: disable=too-few-public-methods  # one entry point over s
             '<section class="runner"><header>',
             f"<h3>{_esc(runner.runner)}: {_esc(runner.script)}</h3>{_badge(runner.status)}",
             (f'<span class="muted">step {_esc(runner.step)}</span>{exit_code}'
-             f"<span>{_duration(runner.duration_ms)}</span></header>"),
+             f"<span>{_duration(runner.duration_ms)}</span>"
+             f"{'<span>tried again, not counted</span>' if runner.retried else ''}</header>"),
         ]
         if runner.message:
             parts.append(f'<p class="msg">{_esc(runner.message)}</p>')

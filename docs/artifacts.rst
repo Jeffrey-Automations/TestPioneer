@@ -70,6 +70,7 @@ What Is Kept
    * - ``on_failure``
      - Default. A run that passed leaves nothing behind. A run that did not pass keeps
        ``testpioneer/`` and the directory of every runner execution that did not pass.
+       A run with a flaky step (``retry``) does too.
    * - ``always``
      - Every run keeps everything, including the runners that passed.
    * - ``never``
@@ -162,7 +163,7 @@ data:
 .. code-block:: json
 
    {
-     "format_version": "1.0",
+     "format_version": "1.1",
      "run_id": "20261008T031542Z-9f2c1a7b",
      "status": "failed",
      "started_at": "2026-10-08T03:15:42.105Z",
@@ -180,7 +181,9 @@ data:
          "started_at": "2026-10-08T03:15:42.110Z",
          "finished_at": "2026-10-08T03:15:49.870Z",
          "duration_ms": 7760,
-         "message": "Runner api-runner (tests/api.json) failed: exit code 1"
+         "message": "Runner api-runner (tests/api.json) failed: exit code 1",
+         "attempts": 1,
+         "flaky": false
        }
      ],
      "runners": [
@@ -196,6 +199,7 @@ data:
          "message": "exit code 1",
          "artifact_dir": "runners/api-runner/02-parallel_tests-2",
          "report": null,
+         "retried": false,
          "artifacts": [
            {"path": "runners/api-runner/02-parallel_tests-2/stderr.log", "kind": "log", "size": 412}
          ]

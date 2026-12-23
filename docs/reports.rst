@@ -175,7 +175,7 @@ of each runner execution in ``cases``:
 .. code-block:: json
 
    {
-     "format_version": "1.0",
+     "format_version": "1.1",
      "run_id": "20261008T031542Z-9f2c1a7b",
      "status": "failed",
      "summary": {"passed": 1, "failed": 1, "error": 0, "cancelled": 0, "total": 2},
@@ -190,6 +190,7 @@ of each runner execution in ``cases``:
          "message": "1 of 2 recorded test(s) failed",
          "artifact_dir": "runners/api-runner/02-parallel_tests-2",
          "report": "runners/api-runner/02-parallel_tests-2/collected/reports/par_api_failure.json",
+         "retried": false,
          "artifacts": [
            {"path": "runners/api-runner/02-parallel_tests-2/collected/reports/par_api_failure.json",
             "kind": "report", "size": 412}
@@ -207,7 +208,8 @@ of each runner execution in ``cases``:
 
 ``summary`` counts runner executions and the top-level ``cases`` counts recorded tests.
 ``report`` is the raw runner report the cases came from, relative to ``artifact_dir`` of the
-run; it is ``null`` when the runner's files were not kept. The steps, timing fields and the rest
+run; it is ``null`` when the runner's files were not kept. An execution with ``retried`` was run again
+(``retry``, :doc:`step-types`) and is in no count. The steps, timing fields and the rest
 are as in the manifest, which holds the same data.
 
 HTML Report

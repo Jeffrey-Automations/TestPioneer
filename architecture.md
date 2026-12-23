@@ -36,7 +36,7 @@ that result, and one consolidated report (JSON, HTML, optional JUnit XML and Mar
 | `test_pioneer/report/` | `readers.py`: `ReportReader` and `RecordPairReader`, which turn a runner's `*_success.json` / `*_failure.json` pair into `CaseResult`s. `repeats.py`: `in_process_records`, which drops from an in-process report the records an earlier call of the same runner already reported. `formats.py`: format names, default location and file names. `html_report.py`, `junit_report.py`, `markdown_report.py`: renderers. `service.py`: `write_reports` |
 | `test_pioneer/executor/pioneer_executor.py` | `execute_yaml`: gets the steps from `plan_workflow`, fills in the variables, opens a `RunSession`, dispatches each step through `_STEP_HANDLERS` and returns the `RunResult` |
 | `test_pioneer/executor/workflow_file.py` | `plan_workflow`: reads the workflow, replaces `include` steps by the steps of their files and leaves out steps by their tags |
-| `test_pioneer/executor/step_flow.py` | `StepFlow`: which steps run after a failure or a timeout (`continue_on_error`, `always_run`), and when an exception of a step is raised. `check_flow_settings` refuses unusable values before anything runs |
+| `test_pioneer/executor/step_flow.py` | `StepFlow`: which steps run after a failure or a timeout (`continue_on_error`, `always_run`), how often a failed one is tried again (`retry`), and when an exception of a step is raised. `check_flow_settings` refuses unusable values before anything runs |
 | `test_pioneer/executor/run/` | `executor_run.run` (one JSON file), `executor_run_folder.run_folder` (every `*.json` in a folder), `parallel_run.parallel_run` (subprocesses), `isolated_run.run_isolated` (`run` and `run_folder` as sub-processes: a step with a time limit or `isolated: true`), `runner_process.py` (one runner sub-process: its environment, log files and exit code; `wait_for_processes`, which also enforces a deadline), `utils.select_with_runner` (maps `with:` tags to runners), `process_manager.py` (tracks parallel subprocesses) |
 | `test_pioneer/executor/file/file_processing.py` | `download_file` and `unzip_zipfile` steps, delegated to `automation_file` |
 | `test_pioneer/executor/browser/url.py` | `open_url` step (`webbrowser`) |
@@ -88,7 +88,7 @@ that result, and one consolidated report (JSON, HTML, optional JUnit XML and Mar
   - `run` and `run_folder` take an optional `artifacts` list of file patterns, and `parallel_run`
     one such list per script;
   - `timeout` (seconds) on `run`, `run_folder`, `parallel_run` and `wait_for`; `isolated` on `run` and
-    `run_folder`; `continue_on_error`, `always_run` and `tags` on every step; `env` on the steps that
+    `run_folder`; `continue_on_error`, `always_run`, `retry` and `tags` on every step; `env` on the steps that
     start something; `max_parallel` in `parallel_run`;
   - `include` in place of an action: the steps of another workflow file;
   - `${{ env.NAME }}`, `${{ env.NAME || 'text' }}` and `${{ secrets.NAME }}` in every text value except

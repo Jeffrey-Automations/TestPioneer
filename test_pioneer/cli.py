@@ -164,6 +164,9 @@ def _run_summary(result: RunResult) -> str:
     cases = result.case_summary()
     if cases["total"]:
         line += f"; {cases['total']} recorded test(s), {cases['failed'] + cases['error']} not passed"
+    flaky = result.flaky_steps()
+    if flaky:
+        line += f"; {len(flaky)} flaky step(s): {', '.join(step.name for step in flaky)}"
     return "\n".join([line, *(f"Report: {path}" for path in result.reports)])
 
 

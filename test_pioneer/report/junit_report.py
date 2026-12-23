@@ -84,17 +84,17 @@ def _step_cases(result: RunResult) -> list[Case]:
 
 
 def render_junit(result: RunResult) -> str:
-    """Return the JUnit XML document of a run."""
+    """Return the JUnit XML document of a run, without the attempts that were tried again."""
     suites: list[str] = []
     total = failures = errors = 0
-    for runner in result.runners:
+    for runner in result.final_runners():
         cases = _runner_cases(runner)
         suites += _suite(f"{runner.runner}: {runner.script}", runner.runner, cases,
                          runner.duration_ms, runner.started_at)
     step_cases = _step_cases(result)
     if step_cases:
         suites += _suite("workflow steps", "testpioneer", step_cases, 0, result.started_at)
-    for cases in ([*map(_runner_cases, result.runners), step_cases]):
+    for cases in ([*map(_runner_cases, result.final_runners()), step_cases]):
         total += len(cases)
         failures += sum(1 for case in cases if case[1] is Status.FAILED)
         errors += sum(1 for case in cases if case[1] is Status.ERROR)

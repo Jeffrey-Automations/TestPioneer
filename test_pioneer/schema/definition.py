@@ -19,7 +19,7 @@ from test_pioneer.schema.spec import (
 
 # Bump the minor part for a backward-compatible addition, the major part when a workflow that
 # used to validate no longer does.
-SCHEMA_VERSION = "1.3.0"
+SCHEMA_VERSION = "1.4.0"
 SCHEMA_DRAFT = "https://json-schema.org/draft/2020-12/schema"
 SCHEMA_ID = ("https://raw.githubusercontent.com/Integration-Automation/TestPioneer/main/"
              "schema/testpioneer.schema.json")

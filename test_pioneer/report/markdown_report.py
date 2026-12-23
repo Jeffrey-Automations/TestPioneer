@@ -62,9 +62,9 @@ def render_markdown(result: RunResult) -> str:
     if result.message:
         lines += [f"**{_text(result.message)}**", ""]
     lines += _table("Step", "Action", "Status", "Duration", "Message")
-    lines += [_row(step.name, step.action, step.status.value, _seconds(step.duration_ms), step.message or "")
-              for step in result.steps]
-    failures = [row for runner in result.runners for row in _failures(runner)]
+    lines += [_row(step.name, step.action, f"{step.status.value} (flaky)" if step.flaky else step.status.value,
+                   _seconds(step.duration_ms), step.message or "") for step in result.steps]
+    failures = [row for runner in result.final_runners() for row in _failures(runner)]
     if failures:
         lines += ["", "### Not passed", "", *_table("Runner", "Script", "Test", "Status", "Message"),
                   *failures[:_MAX_FAILURES]]

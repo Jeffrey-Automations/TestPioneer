@@ -284,7 +284,7 @@ create_template_dir()
 
 ### 步骤类型
 
-每个步骤都有 `name` 和一个动作键。每个步骤也都能设置 `continue_on_error: true`（失败时继续往下执行）与 `always_run: true`（先前的步骤失败或流程超时后仍会执行）。`tags: [smoke]` 为步骤加上标签，供 `run --tags` 与 `run --skip_tags` 挑选；没有标签的步骤始终执行。
+每个步骤都有 `name` 和一个动作键。每个步骤也都能设置 `continue_on_error: true`（失败时继续往下执行）与 `always_run: true`（先前的步骤失败或流程超时后仍会执行）。`retry: 2` 会重试失败的步骤，最多两次；重试后才通过的步骤会标为不稳定（flaky）。`tags: [smoke]` 为步骤加上标签，供 `run --tags` 与 `run --skip_tags` 挑选；没有标签的步骤始终执行。
 
 | 动作键 | 其他键 | 作用 |
 |------------|------------|--------------|

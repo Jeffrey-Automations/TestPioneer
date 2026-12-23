@@ -116,6 +116,11 @@ STEP_FIELDS: Mapping[str, Mapping[str, object]] = MappingProxyType({
 # Keys every step reads, whatever its action.
 COMMON_FIELDS: Mapping[str, Mapping[str, object]] = MappingProxyType({
     "continue_on_error": _flag("Go on with the next step when this one fails. The run still fails."),
+    "retry": {
+        "type": "integer",
+        "minimum": 0,
+        "description": "How often the step is tried again after it failed. One that passes then is marked as flaky.",
+    },
     "always_run": _flag("Run this step also after an earlier one stopped the run or the workflow timed out."),
     "tags": {
         "type": "array",

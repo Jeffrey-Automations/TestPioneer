@@ -112,7 +112,8 @@ Rules
 - An ``include`` step stands for the steps of another file, and ``tags`` select which steps run. See
   :doc:`step-types`.
 - If any step fails, the steps after it do not run, except those with ``always_run: true``. A step
-  with ``continue_on_error: true`` does not stop the ones after it. See :doc:`step-types`.
+  with ``continue_on_error: true`` does not stop the ones after it, and one with ``retry`` is tried again
+  first. See :doc:`step-types`.
 
 These rules, the key names and the value types can be checked without executing the
 workflow: see :doc:`validation`.

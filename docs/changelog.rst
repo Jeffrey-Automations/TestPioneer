@@ -13,6 +13,7 @@ Unreleased
 - Time limits: ``timeout`` for a step and for the whole workflow (:doc:`step-types`)
 - ``wait_for`` waits until a URL, a port or a file is ready
 - ``continue_on_error`` and ``always_run`` decide what a failed step does to the ones after it
+- ``retry`` tries a failed step again; one that passes then is marked as flaky (:doc:`step-types`)
 - ``isolated: true`` runs the runner of a ``run`` or ``run_folder`` step as a sub-process, so its
   exit status counts
 - Variables: ``${{ env.NAME }}``, with an optional default, and ``env`` for a step or the whole workflow
@@ -23,7 +24,7 @@ Unreleased
 - ``max_parallel`` limits how many scripts of a ``parallel_run`` step run at the same time
 - Report format ``markdown``: a short summary for a CI job page (:doc:`reports`)
 - Installed packages can add runners (:doc:`runners`)
-- The workflow schema is version 1.3.0
+- The workflow schema is version 1.4.0, the result format version 1.1 (``attempts``, ``flaky``, ``retried``)
 - A program started by ``open_program`` no longer hangs once it has printed more than a pipe holds
 - ``python -m test_pioneer run`` closes the programs its workflow left open
   (``RunOptions(close_programs=True)`` in Python)
