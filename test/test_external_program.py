@@ -31,7 +31,8 @@ class TestOpenProgram:
         }
         result = open_program(step, name="test_notepad2")
         assert result is True
-        mock_ep_class.assert_called_once_with(redirect_stdout="stdout.log", redirect_stderr="stderr.log")
+        mock_ep_class.assert_called_once_with(
+            redirect_stdout="stdout.log", redirect_stderr="stderr.log", environment={})
         mock_ep.start_process.assert_called_once_with("notepad.exe")
 
     @patch("test_pioneer.executor.program.external_program.ExecuteProcess")
