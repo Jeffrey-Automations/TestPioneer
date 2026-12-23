@@ -298,6 +298,7 @@ What the first round left open, in the order it is built. `progress.md` has the 
 
 - [x] One extra per runner, and `all`; a step imports only the runner it uses.
 - [x] Announce that version 1.0 installs no runner by default.
+- [x] Release version 1.0.0, which does so.
 
 ### Phase 8 — Flow control (schema 1.4)
 
