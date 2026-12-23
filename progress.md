@@ -7,4 +7,4 @@ Cross-repo and workspace items live in `D:\Codes\progress.md` (relevant here: X-
 ## Open
 
 - **#16** [DECIDE] The documentation site does not exist: `testpioneer.readthedocs.io` answers 404 and Read the Docs has no such project (checked 2026-12-23). `.readthedocs.yaml` is ready; importing the repository needs the owner's Read the Docs account. Until then the READMEs and the package metadata link to `docs/` on GitHub.
-- **#22** [DECIDE] Release version 1.0 (U-20261223-19); when is the owner's decision. Merge `main` into `dev` first, keeping `version = "1.0.0"` where `pyproject.toml` conflicts, then `dev` into `main`: `publish.yml` releases 1.0.0 because it has no tag yet. PyBreeze's menu entry that installs TestPioneer has to ask for `test_pioneer[all]` by then.
+- **#22** [DECIDE] Release version 1.0 (U-20261223-19); when is the owner's decision. Everything it needs is done: 0.1.44 has the extras and the announcement, and PyBreeze's menu installs `test_pioneer[all]`. Merge `dev` into `main`: `publish.yml` releases 1.0.0 because it has no tag yet. If `main` has got another version since 0.1.44, merge it into `dev` first and keep `version = "1.0.0"`.
