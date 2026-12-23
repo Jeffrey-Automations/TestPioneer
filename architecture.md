@@ -272,10 +272,10 @@ the step and the run `failed`.
 - **`run_folder`** passes the folder's `.json` files, as sorted string paths, to the runner's `execute_files`.
 - **PyBreeze** depends on these names:
   - it launches `python -m test_pioneer -e <yaml>`
-    (`PyBreeze/pybreeze/extend/process_executor/test_pioneer/test_pioneer_process_manager.py`), and from
-    its pull request #190 on also `run <yaml> --report_formats json,html,junit --report_path <folder>`,
+    (`PyBreeze/pybreeze/extend/process_executor/test_pioneer/test_pioneer_process_manager.py`), and
+    also `run <yaml> --report_formats json,html,junit --report_path <folder>`,
     of which it opens `<folder>/testpioneer-junit.xml`, and `validate <yaml>`;
-  - from the same pull request on, its language service reads `schema` (the keys, values and descriptions
+  - its language service reads `schema` (the keys, values and descriptions
     under `properties`, `items`, `enum` and `$defs`) and `validate - --format json --no_file_check`
     (`files[].diagnostics[]`: `severity`, `code`, `message`, `line`, `column`), and takes a YAML file for
     a workflow when its steps are under `jobs.steps` (`pybreeze/utils/language_service/workflow_*.py`);
