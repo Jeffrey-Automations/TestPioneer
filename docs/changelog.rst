@@ -4,8 +4,8 @@ Changelog
 What changed for the people who use TestPioneer. :doc:`migration` says what to look out for when you
 upgrade.
 
-Unreleased
-----------
+0.1.44
+------
 
 New for workflows (schema 1.4.0)
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

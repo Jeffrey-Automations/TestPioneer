@@ -14,8 +14,8 @@ In Short
 4. Add ``/report/`` and ``/artifacts/`` to ``.gitignore``.
 5. End each script with its report action, so that the report names the tests (:doc:`reports`).
 
-From 0.1.43 to the Next Version
--------------------------------
+From 0.1.43 to 0.1.44
+---------------------
 
 A run that used to pass can fail now
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
