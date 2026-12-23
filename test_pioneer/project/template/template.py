@@ -4,7 +4,7 @@ import json
 SCRIPT_NAME = "sample_files.json"
 
 _WORKFLOW = """\
-# yaml-language-server: $schema=https://raw.githubusercontent.com/Integration-Automation/TestPioneer/main/schema/testpioneer.schema.json
+# yaml-language-server: $schema=https://raw.githubusercontent.com/Jeffrey-Automations/TestPioneer/main/schema/testpioneer.schema.json
 #
 # Run it from the project directory:
 #   python -m test_pioneer validate {parent}/{parent}.yml
