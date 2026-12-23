@@ -1,0 +1,9 @@
+# Checks of the `lint` job in ci.yml. Regenerate lint.txt with
+# uv pip compile .github/requirements/lint.in --universal --python-version 3.11 --generate-hashes --only-binary :all: --exclude-newer 2026-12-16 -o .github/requirements/lint.txt
+# --exclude-newer keeps the 7-day wait Dependabot applies: move the date when regenerating.
+bandit
+mypy
+ruff
+# What mypy needs to know about the two packages the engine uses.
+types-psutil
+types-PyYAML

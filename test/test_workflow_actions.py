@@ -12,6 +12,7 @@ import re
 from pathlib import Path
 
 import pytest
+import yaml
 
 _ROOT = next(p for p in Path(__file__).resolve().parents if (p / ".github" / "workflows").is_dir())
 _WORKFLOWS = sorted((_ROOT / ".github" / "workflows").glob("*.yml"))
@@ -34,6 +35,12 @@ def _uses(path: Path) -> list[tuple[int, str, str]]:
 def test_workflows_exist():
     """There is at least one workflow file to check."""
     assert _WORKFLOWS
+
+
+@pytest.mark.parametrize("workflow", _WORKFLOWS, ids=lambda p: p.name)
+def test_every_workflow_is_valid_yaml(workflow):
+    """The other tests read the text, and GitHub only reports a broken file after the push."""
+    assert "jobs" in yaml.safe_load(workflow.read_text(encoding="utf-8"))
 
 
 @pytest.mark.parametrize("workflow", _WORKFLOWS, ids=lambda p: p.name)

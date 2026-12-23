@@ -96,7 +96,7 @@ that result, and one consolidated report (JSON, HTML, optional JUnit XML and Mar
   - the same contract is published as a JSON Schema, `schema/testpioneer.schema.json`.
 - **PyPI packages**: `test_pioneer` (stable) and `test_pioneer_dev` (dev channel), both published by CI.
   - Stable: a push to `main` runs `publish.yml`, which bumps `pyproject.toml`, tags and uploads.
-  - Dev: the `publish-dev` job of `ci.yml` runs after `unit-test` and `integration-test` on a push
+  - Dev: the `publish-dev` job of `ci.yml` runs after `lint`, `unit-test` and `integration-test` on a push
     to `dev` (never on `main`, a pull request or the schedule). It builds from `dev.toml` and uploads
     when the commit is still the tip of `dev` and the wheel differs from the newest published one.
     `scripts/dev_release.py` takes the version from PyPI (newest release plus one patch), so nothing
