@@ -239,8 +239,8 @@ def _run_files(paths: Sequence[str], options: RunOptions) -> int:
     for number, (path, name) in enumerate(zip(paths, _folder_names(paths), strict=True), start=1):
         print(f"== {path}")
         try:
-            file_options: RunOptions = replace(options, run_id=f"{run_id}-{number}", report_folder=name)
-            passed += _run_file(path, file_options)
+            file_options = replace(options, run_id=f"{run_id}-{number}", report_folder=name)
+            passed += _run_file(path, file_options)  # NOSONAR  # replace() returns RunOptions, as mypy knows
         except Exception as error:  # noqa: BLE001  # pylint: disable=broad-exception-caught  # the next one runs
             print(f"error: {path}: {error!r}", file=sys.stderr)
     print(f"{passed} of {len(paths)} workflow(s) passed")
