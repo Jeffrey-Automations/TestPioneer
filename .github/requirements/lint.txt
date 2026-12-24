@@ -62,12 +62,8 @@ ast-serialize==0.13.1 \
 bandit==1.9.4 \
     --hash=sha256:b589e5de2afe70bd4d53fa0c1da6199f4085af666fde00e8a034f152a52cd628 \
     --hash=sha256:f89ffa663767f5a0585ea075f01020207e966a9c0f2b9ef56a57c7963a3f6f8e
-    # via -r .github/requirements/lint.in
-colorama==0.4.6 ; sys_platform == 'win32' \
-    --hash=sha256:08695f5cb7ed6e0531a20572697297273c47b8cae5a63ffc6d6ed5c201be6e44 \
-    --hash=sha256:4f1d9991f5acc0ca119f9d443620b77f9d6b33703e51011c16baf57afb285fc6
-    # via bandit
-librt==0.17.0 ; platform_python_implementation != 'PyPy' \
+    # via -r lint.in
+librt==0.17.0 \
     --hash=sha256:0025ba147ad6b9fce960fd1cdbd6874fc2b6b2b423deeee16e1ed4319b490bde \
     --hash=sha256:002d5eecaa87785f768d8149827a433829c81b94739925b7d56212a791dc912f \
     --hash=sha256:00bca40134bec8887a05a46188c160994414231fa5fce63a9695e0fe6120ab8e \
@@ -253,7 +249,7 @@ mypy==2.5.0 \
     --hash=sha256:f7ec6245a9ee03908fd4d90a2d497dc28c40ba21cbe8f5051aacc8c8aafd3f74 \
     --hash=sha256:fe22c1860dcdc573f5165d8cedd8fc2dea7f10a2a0d0d990f256d568316b1bbb \
     --hash=sha256:fe61ae93be7742cb0c973a7120564d4b643a61b2f281c0a623a9f3127083c03d
-    # via -r .github/requirements/lint.in
+    # via -r lint.in
 mypy-extensions==1.2.0 \
     --hash=sha256:993e7a20aa5671eb41a7132cf555af30062da99729601601b9a8382b11cae768 \
     --hash=sha256:c6e275a07f1c2fc096b62940452d0eaa3f3af7de45d704787866240a7c6d5a51
@@ -368,19 +364,19 @@ ruff==0.17.7 \
     --hash=sha256:d2527c1c60390bea5673730609244654bec120c9360071ea1b1669b95302f884 \
     --hash=sha256:e0c44e4a0c62d8e14a33bae9858f95877c84eacc88caee8bc9e03a1bec3eb238 \
     --hash=sha256:f7719af6a816271e40e3b1744952a2864df20104a172b0cebb711cf4ba1bbb82
-    # via -r .github/requirements/lint.in
+    # via -r lint.in
 stevedore==5.10.0 \
     --hash=sha256:47c48dc09e75933106c1bba0a7690eef3b5acecdb807df6d47cc40b2532fa927 \
     --hash=sha256:6005f32c09dc3159802a61c04862770e439e32db22f6da78ba56e8a735466882
     # via bandit
-types-psutil==7.2.2.20261216 \
-    --hash=sha256:679bd9e62e67b43f5ebcdc1f37f1442f25d5456e94a0223f156e5e2646c8101a \
-    --hash=sha256:92cef1af617eed11a81310396964e966431ec4f71be822972f634d0214aa6d4b
-    # via -r .github/requirements/lint.in
+types-psutil==7.2.2.20261217 \
+    --hash=sha256:395153efd176eecfb0b1e5661e52cb7053f46bcceb22dfe52183c07d99968512 \
+    --hash=sha256:750b33c29a19f4932df8de26f583c29220c2b830261a682310dc09520d468697
+    # via -r lint.in
 types-pyyaml==6.0.12.20261216 \
     --hash=sha256:722ce6fa4aa260a83686b8071a4d9e1c89706ce90da1a181eaa2b06ae39fa0e3 \
     --hash=sha256:9dc2c77adbb9268dbb62426a930665ac390cddc3d9934eb4a6a36598beb845e6
-    # via -r .github/requirements/lint.in
+    # via -r lint.in
 typing-extensions==4.16.0 \
     --hash=sha256:481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8 \
     --hash=sha256:dc983d19a509c94dba722ee6abd33940f7c05a89e243c47e907eb4db6f1a43e5
